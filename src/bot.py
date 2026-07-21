@@ -363,7 +363,7 @@ class ValuationModal(discord.ui.Modal):
         embed = discord.Embed(
             title="Riven Submitted",
             description=f"Valuation: **{user_valuation}**",
-            color=0x00FF88,
+            color=0xFF3366,
         )
         embed.add_field(name="Submission ID", value=str(row_id), inline=True)
 
@@ -425,7 +425,7 @@ def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
         )
 
     needs_review = ocr_result.get("needs_review", False)
-    color = 0xFFAA00 if needs_review else 0x00FF88
+    color = 0xFFAA00 if needs_review else 0xFF3366
 
     weapon = ocr_result.get("weapon", "Unknown")
     embed = discord.Embed(
@@ -546,22 +546,20 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
     high = price_result["confidence_high"]
     via = price_result.get("via", "unknown")
 
-    # Determine color based on confidence
+    # Color: red-pink for model estimate, grey for trash floor
     ocr_conf = ocr_result.get("confidence_score", 0)
-    if ocr_conf >= 0.95:
-        color = 0x00FF88  # green — high confidence
+    if via != "model":
+        color = 0x888888  # grey — trash floor
+    elif ocr_conf >= 0.95:
+        color = 0xFF3366  # rose-red — high confidence
     elif ocr_conf >= 0.85:
         color = 0xFFAA00  # amber — medium
     else:
-        color = 0xFF4444  # red — review needed
-
-    # If via is trash_floor, tint differently
-    if via != "model":
-        color = 0x888888  # grey — trash floor
+        color = 0xFF3366  # rose-red — review needed
 
     embed = discord.Embed(
         title=f"Riven: {weapon.replace('_', ' ').title()}",
-        description=f"### {price:,.0f} <:platinum:1342261397968658513>\n*{low:,.0f} – {high:,.0f}*",
+        description=f"### {price:,.0f} <:plat:1529110615828725760>",
         color=color,
     )
 
@@ -639,11 +637,11 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
     high = price_result["confidence_high"]
     via = price_result.get("via", "unknown")
 
-    # Color: green if model agrees with listed, red if way off
+    # Color: rose-red if model close to listed, amber if moderate gap, red if far
     if listed_price > 0:
         ratio = model_price / max(listed_price, 1)
         if 0.5 <= ratio <= 2.0:
-            color = 0x00FF88  # green — in range
+            color = 0xFF3366  # rose-red — in range
         elif 0.25 <= ratio <= 4.0:
             color = 0xFFAA00  # amber
         else:
@@ -659,8 +657,7 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
     # Model price
     embed.add_field(
         name="Model Estimate",
-        value=f"### {model_price:,.0f} <:platinum:1342261397968658513>\n"
-              f"*{low:,.0f} – {high:,.0f}*",
+        value=f"### {model_price:,.0f} <:plat:1529110615828725760>",
         inline=True,
     )
 
@@ -668,7 +665,7 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
     if listed_price > 0:
         embed.add_field(
             name="Listed Price",
-            value=f"### {listed_price:,.0f} <:platinum:1342261397968658513>\n"
+            value=f"### {listed_price:,.0f} <:plat:1529110615828725760>\n"
                   f"Seller: {seller_name}",
             inline=True,
         )
@@ -757,7 +754,7 @@ def main():
 
         embed = discord.Embed(
             title="Riven Price Checker Stats",
-            color=0x00FF88,
+            color=0xFF3366,
         )
 
         embed.add_field(name="Total Rivens Submitted", value=str(stats["total"]), inline=True)

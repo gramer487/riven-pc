@@ -700,6 +700,9 @@ def _parse_ocr_text(ocr_results: list) -> dict:
             "api_name": api_name,
             "confidence": block["confidence"],
         }
+        # Track y-position on the image — used later to reclassify
+        # excess positives as negatives (bottom-most = negative)
+        stat_entry["_y"] = block["y"]
         # Track whether the OCR found an explicit sign — used later to
         # reclassify excess positives (max 3) as negatives
         stat_entry["_explicit_sign"] = explicit_sign
@@ -749,20 +752,32 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     # ── Post-process: max 3 positives per riven ──
     # If OCR dropped the '-' sign, stats with no explicit '+' get
     # reclassified as negative (starting from the last one).
+    # The negative stat is always the bottom line in Warframe's UI,
+    # so y-position (higher y = lower on the image) is the primary signal.
     sign_was_reclassified = False
     if len(positives) > 3:
-        # Reclassify no-sign stats as negative, bottom-up (highest y first).
-        # The negative stat is always the last line in Warframe's UI, so
-        # the bottom-most no-sign stat is most likely to be the negative.
+        # Pass 1: reclassify no-sign stats as negative, highest y first
         nosign = [p for p in positives if p.get("_explicit_sign") != "+"]
-        for stat in reversed(nosign):
+        nosign.sort(key=lambda p: p.get("_y", 0), reverse=True)
+        for stat in nosign:
             if len(positives) <= 3:
                 break
             positives.remove(stat)
             if negative is None:
-                # Clean up internal tracking key
-                del stat["_explicit_sign"]
+                stat.pop("_explicit_sign", None)
                 negative = stat
+                sign_was_reclassified = True
+
+        # Pass 2: hard cap — still > 3 (all had explicit "+" or nosign list exhausted).
+        # Sort by y-position descending: bottom-most stat is most likely the negative.
+        if len(positives) > 3:
+            positives.sort(key=lambda p: p.get("_y", 0), reverse=True)
+            overflow = positives[3:]
+            positives[3:] = []  # slice assignment: mutate original list
+            if negative is None and overflow:
+                extra = overflow[-1]  # bottom-most of the overflow
+                extra.pop("_explicit_sign", None)
+                negative = extra
                 sign_was_reclassified = True
     elif len(positives) >= 2 and negative is None:
         # Check if the last positive lacks an explicit '+' — if so,
@@ -774,11 +789,32 @@ def _parse_ocr_text(ocr_results: list) -> dict:
             negative = last
             sign_was_reclassified = True
 
-    # Clean up internal tracking key from all entries
+    # ── Sanitize: strip internal tracking keys, enforce format ──
     for p in positives:
         p.pop("_explicit_sign", None)
+        p.pop("_y", None)
+        p.pop("_faction_multiplier", None)
     if negative:
         negative.pop("_explicit_sign", None)
+        negative.pop("_y", None)
+        negative.pop("_faction_multiplier", None)
+
+    # Hard guarantees: 2-3 positives, 0-1 negative
+    if len(positives) > 3:
+        positives.sort(key=lambda p: p.get("confidence", 0), reverse=True)
+        positives[3:] = []
+        sign_was_reclassified = True
+    if len(positives) < 2 and negative is not None:
+        # Only one positive found but we have a negative — the negative
+        # is likely a misread positive (e.g. OCR dropped the sign).
+        # Move it to positives, set negative to None.
+        neg = negative
+        negative = None
+        positives.append(neg)
+        needs_review = True
+        reasons.append("only 1 positive + 1 negative detected — negative may be misread positive")
+    if negative is not None and negative.get("api_name") is None and negative.get("ocr_name") is None:
+        negative = None  # garbage negative entry, discard
 
     # ── Find weapon name ──
     weapon, match_quality = _find_weapon_name(text_blocks)
@@ -908,11 +944,11 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     all_text = [b["text"] for b in text_blocks]
 
     return {
-        "weapon": weapon,
-        "positives": positives,
-        "negative": negative,
-        "rolls": rolls,
-        "mr": mr,
+        "weapon": weapon or "",
+        "positives": positives,          # guaranteed 2-3 entries
+        "negative": negative,            # dict or None
+        "rolls": rolls if rolls is not None else 0,
+        "mr": mr,                        # int or None
         "avg_confidence": round(avg_confidence, 3),
         "needs_review": needs_review,
         "review_reasons": reasons,
