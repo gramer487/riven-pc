@@ -1,0 +1,1681 @@
+{
+  "weapons": {
+    "acceltra": {
+      "market_volume": 6.338594,
+      "price_ceiling": 6.666667
+    },
+    "ack_and_brunt": {
+      "market_volume": 4.394449,
+      "price_ceiling": 17.142857
+    },
+    "acrid": {
+      "market_volume": 4.382027,
+      "price_ceiling": 1.875
+    },
+    "aegrit": {
+      "market_volume": 4.174387,
+      "price_ceiling": 5.0
+    },
+    "aeolak": {
+      "market_volume": 4.812184,
+      "price_ceiling": 8.465608
+    },
+    "afentis": {
+      "market_volume": 4.49981,
+      "price_ceiling": 5.6
+    },
+    "afuris": {
+      "market_volume": 4.70953,
+      "price_ceiling": 29.166667
+    },
+    "akarius": {
+      "market_volume": 6.390241,
+      "price_ceiling": 6.0
+    },
+    "akaten": {
+      "market_volume": 3.178054,
+      "price_ceiling": 100.0
+    },
+    "akbolto": {
+      "market_volume": 4.736198,
+      "price_ceiling": 14.414414
+    },
+    "akbronco": {
+      "market_volume": 4.077537,
+      "price_ceiling": 6.666667
+    },
+    "akjagara": {
+      "market_volume": 4.430817,
+      "price_ceiling": 11.7
+    },
+    "aklato": {
+      "market_volume": 4.143135,
+      "price_ceiling": 5.95
+    },
+    "aklex": {
+      "market_volume": 3.912023,
+      "price_ceiling": 3.517588
+    },
+    "akmagnus": {
+      "market_volume": 4.59512,
+      "price_ceiling": 6.546645
+    },
+    "aksomati": {
+      "market_volume": 4.553877,
+      "price_ceiling": 4.8
+    },
+    "akstiletto": {
+      "market_volume": 4.553877,
+      "price_ceiling": 8.636364
+    },
+    "akvasto": {
+      "market_volume": 4.49981,
+      "price_ceiling": 4.0
+    },
+    "akzani": {
+      "market_volume": 3.850148,
+      "price_ceiling": 6.003431
+    },
+    "alternox": {
+      "market_volume": 4.465908,
+      "price_ceiling": 8.259587
+    },
+    "amanata": {
+      "market_volume": 4.290459,
+      "price_ceiling": 12.0
+    },
+    "ambassador": {
+      "market_volume": 4.976734,
+      "price_ceiling": 19.078947
+    },
+    "amphis": {
+      "market_volume": 4.110874,
+      "price_ceiling": 9.0
+    },
+    "amprex": {
+      "market_volume": 5.616771,
+      "price_ceiling": 3.0
+    },
+    "angstrum": {
+      "market_volume": 5.866468,
+      "price_ceiling": 13.3326
+    },
+    "anku": {
+      "market_volume": 4.955827,
+      "price_ceiling": 5.333333
+    },
+    "ankyros": {
+      "market_volume": 4.356709,
+      "price_ceiling": 6.726222
+    },
+    "arbucep": {
+      "market_volume": 3.465736,
+      "price_ceiling": 8.125
+    },
+    "arca_plasmor": {
+      "market_volume": 6.324359,
+      "price_ceiling": 6.557377
+    },
+    "arca_scisco": {
+      "market_volume": 3.78419,
+      "price_ceiling": 5.333333
+    },
+    "arca_titron": {
+      "market_volume": 6.263398,
+      "price_ceiling": 10.01001
+    },
+    "argo_and_vel": {
+      "market_volume": 4.454347,
+      "price_ceiling": 3.866667
+    },
+    "argonak": {
+      "market_volume": 4.143135,
+      "price_ceiling": 7.692308
+    },
+    "artax": {
+      "market_volume": 3.401197,
+      "price_ceiling": 16.666667
+    },
+    "arum_spinosa": {
+      "market_volume": 4.343805,
+      "price_ceiling": 6.1665
+    },
+    "astilla": {
+      "market_volume": 5.638355,
+      "price_ceiling": 4.705882
+    },
+    "athodai": {
+      "market_volume": 5.298317,
+      "price_ceiling": 9.0
+    },
+    "atomos": {
+      "market_volume": 5.755742,
+      "price_ceiling": 5.666667
+    },
+    "atterax": {
+      "market_volume": 4.343805,
+      "price_ceiling": 4.615385
+    },
+    "attica": {
+      "market_volume": 4.276666,
+      "price_ceiling": 9.18197
+    },
+    "ax_52": {
+      "market_volume": 5.583496,
+      "price_ceiling": 5.0
+    },
+    "azima": {
+      "market_volume": 4.060443,
+      "price_ceiling": 4.0
+    },
+    "azothane": {
+      "market_volume": 4.70048,
+      "price_ceiling": 13.6
+    },
+    "balla": {
+      "market_volume": 5.398163,
+      "price_ceiling": 5.65625
+    },
+    "ballistica": {
+      "market_volume": 5.209486,
+      "price_ceiling": 8.0
+    },
+    "basmu": {
+      "market_volume": 5.056246,
+      "price_ceiling": 8.125
+    },
+    "batoten": {
+      "market_volume": 2.833213,
+      "price_ceiling": 34.482759
+    },
+    "battacor": {
+      "market_volume": 4.770685,
+      "price_ceiling": 4.7552
+    },
+    "baza": {
+      "market_volume": 4.997212,
+      "price_ceiling": 7.0
+    },
+    "bo": {
+      "market_volume": 6.575076,
+      "price_ceiling": 12.97765
+    },
+    "boar": {
+      "market_volume": 7.004882,
+      "price_ceiling": 5.666667
+    },
+    "boltace": {
+      "market_volume": 4.382027,
+      "price_ceiling": 4.05
+    },
+    "bolto": {
+      "market_volume": 3.970292,
+      "price_ceiling": 5.375
+    },
+    "boltor": {
+      "market_volume": 6.318968,
+      "price_ceiling": 4.862827
+    },
+    "brakk": {
+      "market_volume": 5.153292,
+      "price_ceiling": 9.655172
+    },
+    "braton": {
+      "market_volume": 6.263398,
+      "price_ceiling": 4.615385
+    },
+    "broken_scepter": {
+      "market_volume": 3.465736,
+      "price_ceiling": 8.25
+    },
+    "broken_war": {
+      "market_volume": 4.859812,
+      "price_ceiling": 2.84425
+    },
+    "bronco": {
+      "market_volume": 4.454347,
+      "price_ceiling": 12.5
+    },
+    "bubonico": {
+      "market_volume": 6.289716,
+      "price_ceiling": 7.145833
+    },
+    "burst_laser": {
+      "market_volume": 4.025352,
+      "price_ceiling": 58.0
+    },
+    "burston": {
+      "market_volume": 7.501634,
+      "price_ceiling": 10.009099
+    },
+    "buzlok": {
+      "market_volume": 4.60517,
+      "price_ceiling": 15.0
+    },
+    "cadus": {
+      "market_volume": 3.258097,
+      "price_ceiling": 16.0
+    },
+    "cantare": {
+      "market_volume": 3.828641,
+      "price_ceiling": 5.0
+    },
+    "cassowar": {
+      "market_volume": 3.401197,
+      "price_ceiling": 12.5
+    },
+    "castanas": {
+      "market_volume": 3.713572,
+      "price_ceiling": 4.882353
+    },
+    "catabolyst": {
+      "market_volume": 5.627621,
+      "price_ceiling": 6.666667
+    },
+    "catchmoon": {
+      "market_volume": 4.859812,
+      "price_ceiling": 2.666667
+    },
+    "caustacyst": {
+      "market_volume": 5.209486,
+      "price_ceiling": 5.895733
+    },
+    "cedo": {
+      "market_volume": 6.291569,
+      "price_ceiling": 5.555556
+    },
+    "ceramic_dagger": {
+      "market_volume": 6.763885,
+      "price_ceiling": 4.6528
+    },
+    "cerata": {
+      "market_volume": 5.389072,
+      "price_ceiling": 5.249292
+    },
+    "cernos": {
+      "market_volume": 5.147494,
+      "price_ceiling": 12.0
+    },
+    "cestra": {
+      "market_volume": 4.663439,
+      "price_ceiling": 11.813033
+    },
+    "cinta": {
+      "market_volume": 5.220356,
+      "price_ceiling": 4.0
+    },
+    "cobra_and_crane": {
+      "market_volume": 3.912023,
+      "price_ceiling": 4.95968
+    },
+    "coda_bassocyst": {
+      "market_volume": 5.31812,
+      "price_ceiling": 4.0
+    },
+    "coda_motovore": {
+      "market_volume": 4.488636,
+      "price_ceiling": 1.936108
+    },
+    "convectrix": {
+      "market_volume": 5.598422,
+      "price_ceiling": 19.999
+    },
+    "corinth": {
+      "market_volume": 5.811141,
+      "price_ceiling": 5.5
+    },
+    "cortege": {
+      "market_volume": 3.583519,
+      "price_ceiling": 3.3
+    },
+    "corufell": {
+      "market_volume": 4.727388,
+      "price_ceiling": 13.888889
+    },
+    "corvas": {
+      "market_volume": 5.398163,
+      "price_ceiling": 11.833207
+    },
+    "cronus": {
+      "market_volume": 3.583519,
+      "price_ceiling": 12.0
+    },
+    "cryotra": {
+      "market_volume": 3.931826,
+      "price_ceiling": 17.5
+    },
+    "cyanex": {
+      "market_volume": 4.234107,
+      "price_ceiling": 7.458333
+    },
+    "cyath": {
+      "market_volume": 3.367296,
+      "price_ceiling": 2.825
+    },
+    "cycron": {
+      "market_volume": 5.384495,
+      "price_ceiling": 6.677019
+    },
+    "cyngas": {
+      "market_volume": 3.135494,
+      "price_ceiling": 11.0
+    },
+    "daikyu": {
+      "market_volume": 5.560682,
+      "price_ceiling": 6.666667
+    },
+    "dakra_prime": {
+      "market_volume": 4.382027,
+      "price_ceiling": 7.509387
+    },
+    "dark_dagger": {
+      "market_volume": 4.304065,
+      "price_ceiling": 13.1
+    },
+    "dark_split_sword_(dual_swords)": {
+      "market_volume": 3.828641,
+      "price_ceiling": 6.0
+    },
+    "dark_sword": {
+      "market_volume": 4.465908,
+      "price_ceiling": 7.162347
+    },
+    "deconstructor": {
+      "market_volume": 3.258097,
+      "price_ceiling": 12.5
+    },
+    "dehtat": {
+      "market_volume": 3.713572,
+      "price_ceiling": 5.825
+    },
+    "dera": {
+      "market_volume": 5.545177,
+      "price_ceiling": 5.438579
+    },
+    "despair": {
+      "market_volume": 5.303305,
+      "price_ceiling": 4.545455
+    },
+    "destreza": {
+      "market_volume": 5.099866,
+      "price_ceiling": 8.0
+    },
+    "deth_machine_rifle": {
+      "market_volume": 4.060443,
+      "price_ceiling": 2.4
+    },
+    "detron": {
+      "market_volume": 4.234107,
+      "price_ceiling": 6.25
+    },
+    "dex_dakra": {
+      "market_volume": 3.806662,
+      "price_ceiling": 6.595895
+    },
+    "dex_nikana": {
+      "market_volume": 0.693147,
+      "price_ceiling": 1.0
+    },
+    "dokrahm": {
+      "market_volume": 4.584967,
+      "price_ceiling": 6.5
+    },
+    "dorrclave": {
+      "market_volume": 4.025352,
+      "price_ceiling": 5.0
+    },
+    "dragon_nikana": {
+      "market_volume": 4.804021,
+      "price_ceiling": 5.333333
+    },
+    "drakgoon": {
+      "market_volume": 4.553877,
+      "price_ceiling": 6.9
+    },
+    "dread": {
+      "market_volume": 6.122493,
+      "price_ceiling": 7.6497
+    },
+    "dual_cestra": {
+      "market_volume": 4.219508,
+      "price_ceiling": 6.0
+    },
+    "dual_cleavers": {
+      "market_volume": 3.970292,
+      "price_ceiling": 5.933333
+    },
+    "dual_coda_torxica": {
+      "market_volume": 4.844187,
+      "price_ceiling": 10.0
+    },
+    "dual_decurion": {
+      "market_volume": 4.356709,
+      "price_ceiling": 14.0
+    },
+    "dual_ether": {
+      "market_volume": 4.158883,
+      "price_ceiling": 3.8492
+    },
+    "dual_heat_swords": {
+      "market_volume": 3.332205,
+      "price_ceiling": 56.423333
+    },
+    "dual_ichor": {
+      "market_volume": 6.950815,
+      "price_ceiling": 4.0625
+    },
+    "dual_kamas": {
+      "market_volume": 3.871201,
+      "price_ceiling": 4.285714
+    },
+    "dual_keres": {
+      "market_volume": 5.998937,
+      "price_ceiling": 3.4375
+    },
+    "dual_raza": {
+      "market_volume": 3.713572,
+      "price_ceiling": 84.166667
+    },
+    "dual_skana": {
+      "market_volume": 3.496508,
+      "price_ceiling": 13.522727
+    },
+    "dual_toxocyst": {
+      "market_volume": 7.568379,
+      "price_ceiling": 8.162191
+    },
+    "dual_viciss": {
+      "market_volume": 3.526361,
+      "price_ceiling": 6.5
+    },
+    "dual_zoren": {
+      "market_volume": 4.804021,
+      "price_ceiling": 27.768
+    },
+    "edun": {
+      "market_volume": 4.110874,
+      "price_ceiling": 14.3
+    },
+    "efv_5_jupiter": {
+      "market_volume": 3.931826,
+      "price_ceiling": 10.071942
+    },
+    "efv_8_mars": {
+      "market_volume": 3.135494,
+      "price_ceiling": 12.0625
+    },
+    "ekhein": {
+      "market_volume": 3.850148,
+      "price_ceiling": 5.734853
+    },
+    "embolist": {
+      "market_volume": 3.970292,
+      "price_ceiling": 7.96019
+    },
+    "endura": {
+      "market_volume": 3.555348,
+      "price_ceiling": 5.592841
+    },
+    "enkaus": {
+      "market_volume": 3.663562,
+      "price_ceiling": 4.0
+    },
+    "epitaph": {
+      "market_volume": 5.971262,
+      "price_ceiling": 2.727273
+    },
+    "ether_daggers": {
+      "market_volume": 3.988984,
+      "price_ceiling": 6.733333
+    },
+    "ether_reaper": {
+      "market_volume": 3.367296,
+      "price_ceiling": 10.371747
+    },
+    "ether_sword": {
+      "market_volume": 3.970292,
+      "price_ceiling": 2.111111
+    },
+    "euphona_prime": {
+      "market_volume": 4.691348,
+      "price_ceiling": 13.681158
+    },
+    "evensong": {
+      "market_volume": 4.477337,
+      "price_ceiling": 3.35
+    },
+    "exergis": {
+      "market_volume": 5.192957,
+      "price_ceiling": 8.0
+    },
+    "falcor": {
+      "market_volume": 5.501258,
+      "price_ceiling": 10.0
+    },
+    "fang": {
+      "market_volume": 4.488636,
+      "price_ceiling": 6.488889
+    },
+    "felarx": {
+      "market_volume": 6.635947,
+      "price_ceiling": 5.555556
+    },
+    "ferrox": {
+      "market_volume": 4.59512,
+      "price_ceiling": 5.145455
+    },
+    "fluctus": {
+      "market_volume": 3.850148,
+      "price_ceiling": 4.090909
+    },
+    "flux_rifle": {
+      "market_volume": 5.111988,
+      "price_ceiling": 4.266667
+    },
+    "fragor": {
+      "market_volume": 4.962845,
+      "price_ceiling": 8.0
+    },
+    "fulmin": {
+      "market_volume": 6.163315,
+      "price_ceiling": 6.666667
+    },
+    "furax": {
+      "market_volume": 5.049856,
+      "price_ceiling": 28.7465
+    },
+    "furis": {
+      "market_volume": 6.795706,
+      "price_ceiling": 7.0
+    },
+    "fusilai": {
+      "market_volume": 3.871201,
+      "price_ceiling": 2.138889
+    },
+    "galariak_prime": {
+      "market_volume": 2.484907,
+      "price_ceiling": 5.333333
+    },
+    "galatine": {
+      "market_volume": 4.356709,
+      "price_ceiling": 22.5
+    },
+    "galvacord": {
+      "market_volume": 3.713572,
+      "price_ceiling": 7.0
+    },
+    "gammacor": {
+      "market_volume": 4.919981,
+      "price_ceiling": 3.333333
+    },
+    "gazal_machete": {
+      "market_volume": 3.970292,
+      "price_ceiling": 4.14975
+    },
+    "gaze": {
+      "market_volume": 4.85203,
+      "price_ceiling": 6.2
+    },
+    "ghoulsaw": {
+      "market_volume": 3.850148,
+      "price_ceiling": 17.203514
+    },
+    "glaive": {
+      "market_volume": 6.984716,
+      "price_ceiling": 3.636727
+    },
+    "glaxion": {
+      "market_volume": 6.169611,
+      "price_ceiling": 9.1992
+    },
+    "gorgon": {
+      "market_volume": 5.533389,
+      "price_ceiling": 5.333333
+    },
+    "gotva_prime": {
+      "market_volume": 5.420535,
+      "price_ceiling": 5.454545
+    },
+    "grakata": {
+      "market_volume": 4.382027,
+      "price_ceiling": 7.75
+    },
+    "gram": {
+      "market_volume": 4.912655,
+      "price_ceiling": 2.666667
+    },
+    "grattler": {
+      "market_volume": 4.718499,
+      "price_ceiling": 29.166667
+    },
+    "grimoire": {
+      "market_volume": 5.953243,
+      "price_ceiling": 13.75
+    },
+    "grinlok": {
+      "market_volume": 4.574711,
+      "price_ceiling": 6.5
+    },
+    "guandao": {
+      "market_volume": 5.181784,
+      "price_ceiling": 4.0
+    },
+    "gunsen": {
+      "market_volume": 4.787492,
+      "price_ceiling": 4.033333
+    },
+    "haalvu": {
+      "market_volume": 1.386294,
+      "price_ceiling": 2.53972
+    },
+    "halikar": {
+      "market_volume": 3.828641,
+      "price_ceiling": 5.6
+    },
+    "harmony": {
+      "market_volume": 5.283204,
+      "price_ceiling": 7.166667
+    },
+    "harpak": {
+      "market_volume": 3.871201,
+      "price_ceiling": 7.25
+    },
+    "hate": {
+      "market_volume": 6.514713,
+      "price_ceiling": 4.666667
+    },
+    "heat_dagger": {
+      "market_volume": 3.091042,
+      "price_ceiling": 6.25
+    },
+    "heat_sword": {
+      "market_volume": 3.637586,
+      "price_ceiling": 20.0
+    },
+    "hek": {
+      "market_volume": 5.926926,
+      "price_ceiling": 4.675
+    },
+    "heliocor": {
+      "market_volume": 4.454347,
+      "price_ceiling": 8.75
+    },
+    "helstrum": {
+      "market_volume": 3.871201,
+      "price_ceiling": 22.571429
+    },
+    "hema": {
+      "market_volume": 5.198497,
+      "price_ceiling": 5.525
+    },
+    "hespar": {
+      "market_volume": 4.394449,
+      "price_ceiling": 4.444408
+    },
+    "higasa": {
+      "market_volume": 3.7612,
+      "price_ceiling": 8.535714
+    },
+    "hikou": {
+      "market_volume": 3.806662,
+      "price_ceiling": 6.988235
+    },
+    "hind": {
+      "market_volume": 4.644391,
+      "price_ceiling": 5.0
+    },
+    "hirudo": {
+      "market_volume": 4.624973,
+      "price_ceiling": 75.0
+    },
+    "hystrix": {
+      "market_volume": 4.382027,
+      "price_ceiling": 8.15
+    },
+    "ignis": {
+      "market_volume": 5.710427,
+      "price_ceiling": 2.307692
+    },
+    "imperator": {
+      "market_volume": 3.78419,
+      "price_ceiling": 23.9955
+    },
+    "innodem": {
+      "market_volume": 5.521461,
+      "price_ceiling": 2.1
+    },
+    "jat_kittag": {
+      "market_volume": 4.158883,
+      "price_ceiling": 30.0
+    },
+    "jat_kusar": {
+      "market_volume": 4.110874,
+      "price_ceiling": 30.606061
+    },
+    "javlok": {
+      "market_volume": 4.025352,
+      "price_ceiling": 4.2
+    },
+    "jaw_sword": {
+      "market_volume": 4.234107,
+      "price_ceiling": 13.0
+    },
+    "kama": {
+      "market_volume": 2.944439,
+      "price_ceiling": 87.16411
+    },
+    "karak": {
+      "market_volume": 5.42495,
+      "price_ceiling": 3.541667
+    },
+    "karyst": {
+      "market_volume": 4.75359,
+      "price_ceiling": 5.0
+    },
+    "keratinos": {
+      "market_volume": 3.970292,
+      "price_ceiling": 12.45
+    },
+    "kesheg": {
+      "market_volume": 2.995732,
+      "price_ceiling": 32.3766
+    },
+    "kestrel": {
+      "market_volume": 4.007333,
+      "price_ceiling": 2.580645
+    },
+    "knell": {
+      "market_volume": 5.4161,
+      "price_ceiling": 13.333333
+    },
+    "kogake": {
+      "market_volume": 4.219508,
+      "price_ceiling": 15.727273
+    },
+    "kohm": {
+      "market_volume": 5.645447,
+      "price_ceiling": 6.0
+    },
+    "kohmak": {
+      "market_volume": 4.330733,
+      "price_ceiling": 5.0
+    },
+    "komorex": {
+      "market_volume": 4.927254,
+      "price_ceiling": 5.083333
+    },
+    "kompressa": {
+      "market_volume": 5.739793,
+      "price_ceiling": 5.745958
+    },
+    "korrudo": {
+      "market_volume": 3.295837,
+      "price_ceiling": 2.676429
+    },
+    "korumm": {
+      "market_volume": 3.713572,
+      "price_ceiling": 9.534884
+    },
+    "kraken": {
+      "market_volume": 4.158883,
+      "price_ceiling": 100.0
+    },
+    "kreska": {
+      "market_volume": 3.637586,
+      "price_ceiling": 7.134
+    },
+    "krohkur": {
+      "market_volume": 3.332205,
+      "price_ceiling": 10.0
+    },
+    "kronen": {
+      "market_volume": 5.840642,
+      "price_ceiling": 5.5
+    },
+    "kronsh": {
+      "market_volume": 4.762174,
+      "price_ceiling": 4.666667
+    },
+    "kulstar": {
+      "market_volume": 4.043051,
+      "price_ceiling": 11.428571
+    },
+    "kunai": {
+      "market_volume": 4.574711,
+      "price_ceiling": 11.187762
+    },
+    "kuva_ayanga": {
+      "market_volume": 3.850148,
+      "price_ceiling": 24.720379
+    },
+    "kuva_bramma": {
+      "market_volume": 5.929589,
+      "price_ceiling": 10.0
+    },
+    "kuva_chakkhurr": {
+      "market_volume": 5.840642,
+      "price_ceiling": 5.730769
+    },
+    "kuva_shildeg": {
+      "market_volume": 4.189655,
+      "price_ceiling": 5.9
+    },
+    "kuva_twin_stubbas": {
+      "market_volume": 4.553877,
+      "price_ceiling": 5.134053
+    },
+    "lacera": {
+      "market_volume": 4.143135,
+      "price_ceiling": 21.052632
+    },
+    "lacerten": {
+      "market_volume": 2.564949,
+      "price_ceiling": 10.634921
+    },
+    "laetum": {
+      "market_volume": 6.184149,
+      "price_ceiling": 10.717264
+    },
+    "lanka": {
+      "market_volume": 5.159055,
+      "price_ceiling": 5.882
+    },
+    "larkspur": {
+      "market_volume": 4.234107,
+      "price_ceiling": 36.0
+    },
+    "laser_rifle": {
+      "market_volume": 3.931826,
+      "price_ceiling": 19.047619
+    },
+    "lato": {
+      "market_volume": 5.370638,
+      "price_ceiling": 10.0
+    },
+    "latron": {
+      "market_volume": 7.117206,
+      "price_ceiling": 7.142857
+    },
+    "lecta": {
+      "market_volume": 4.143135,
+      "price_ceiling": 7.5
+    },
+    "lenz": {
+      "market_volume": 5.442418,
+      "price_ceiling": 8.333333
+    },
+    "lesion": {
+      "market_volume": 4.343805,
+      "price_ceiling": 6.410256
+    },
+    "lex": {
+      "market_volume": 5.993961,
+      "price_ceiling": 7.0
+    },
+    "machete": {
+      "market_volume": 3.988984,
+      "price_ceiling": 22.571429
+    },
+    "magistar": {
+      "market_volume": 7.453562,
+      "price_ceiling": 10.333333
+    },
+    "magnus": {
+      "market_volume": 4.094345,
+      "price_ceiling": 3.791667
+    },
+    "mandonel": {
+      "market_volume": 3.332205,
+      "price_ceiling": 13.5
+    },
+    "marelok": {
+      "market_volume": 3.850148,
+      "price_ceiling": 10.410805
+    },
+    "masseter": {
+      "market_volume": 4.49981,
+      "price_ceiling": 5.882353
+    },
+    "mausolon": {
+      "market_volume": 4.875197,
+      "price_ceiling": 22.433333
+    },
+    "mewan": {
+      "market_volume": 3.555348,
+      "price_ceiling": 9.478673
+    },
+    "mios": {
+      "market_volume": 3.931826,
+      "price_ceiling": 21.0
+    },
+    "mire": {
+      "market_volume": 4.624973,
+      "price_ceiling": 2.5
+    },
+    "miter": {
+      "market_volume": 6.049733,
+      "price_ceiling": 18.125
+    },
+    "morgha": {
+      "market_volume": 3.091042,
+      "price_ceiling": 30.0
+    },
+    "multron": {
+      "market_volume": 3.367296,
+      "price_ceiling": 20.925926
+    },
+    "mutalist_cernos": {
+      "market_volume": 5.09375,
+      "price_ceiling": 11.3
+    },
+    "mutalist_quanta": {
+      "market_volume": 4.110874,
+      "price_ceiling": 2.666667
+    },
+    "nagantaka": {
+      "market_volume": 4.770685,
+      "price_ceiling": 5.1
+    },
+    "nami_skyla": {
+      "market_volume": 4.727388,
+      "price_ceiling": 5.16875
+    },
+    "nami_solo": {
+      "market_volume": 6.306275,
+      "price_ceiling": 8.7716
+    },
+    "nataruk": {
+      "market_volume": 6.171701,
+      "price_ceiling": 5.816667
+    },
+    "nepheri": {
+      "market_volume": 4.317488,
+      "price_ceiling": 4.168404
+    },
+    "nikana": {
+      "market_volume": 5.488938,
+      "price_ceiling": 9.0
+    },
+    "ninkondi": {
+      "market_volume": 4.65396,
+      "price_ceiling": 10.0
+    },
+    "nukor": {
+      "market_volume": 5.680173,
+      "price_ceiling": 4.0
+    },
+    "obex": {
+      "market_volume": 4.762174,
+      "price_ceiling": 4.975124
+    },
+    "ocucor": {
+      "market_volume": 7.401231,
+      "price_ceiling": 7.692308
+    },
+    "ogris": {
+      "market_volume": 7.082549,
+      "price_ceiling": 6.666667
+    },
+    "ohma": {
+      "market_volume": 4.836282,
+      "price_ceiling": 8.222222
+    },
+    "okina": {
+      "market_volume": 6.2106,
+      "price_ceiling": 8.714286
+    },
+    "onos": {
+      "market_volume": 4.574711,
+      "price_ceiling": 3.571429
+    },
+    "ooltha": {
+      "market_volume": 3.713572,
+      "price_ceiling": 12.1
+    },
+    "opticor": {
+      "market_volume": 5.42495,
+      "price_ceiling": 7.291667
+    },
+    "orthos": {
+      "market_volume": 4.356709,
+      "price_ceiling": 10.4
+    },
+    "orvius": {
+      "market_volume": 3.688879,
+      "price_ceiling": 12.0
+    },
+    "pandero": {
+      "market_volume": 4.276666,
+      "price_ceiling": 14.4835
+    },
+    "pangolin_sword": {
+      "market_volume": 4.110874,
+      "price_ceiling": 5.41875
+    },
+    "panthera": {
+      "market_volume": 4.615121,
+      "price_ceiling": 3.333333
+    },
+    "paracesis": {
+      "market_volume": 4.49981,
+      "price_ceiling": 8.96
+    },
+    "paracyst": {
+      "market_volume": 4.564348,
+      "price_ceiling": 3.333333
+    },
+    "paris": {
+      "market_volume": 6.248043,
+      "price_ceiling": 10.1875
+    },
+    "pathocyst": {
+      "market_volume": 5.081404,
+      "price_ceiling": 20.5
+    },
+    "pennant": {
+      "market_volume": 4.812184,
+      "price_ceiling": 5.975
+    },
+    "penta": {
+      "market_volume": 4.60517,
+      "price_ceiling": 6.5
+    },
+    "perigale": {
+      "market_volume": 5.393628,
+      "price_ceiling": 5.5995
+    },
+    "phaedra": {
+      "market_volume": 3.526361,
+      "price_ceiling": 11.0
+    },
+    "phage": {
+      "market_volume": 5.828946,
+      "price_ceiling": 6.05
+    },
+    "phantasma": {
+      "market_volume": 6.50279,
+      "price_ceiling": 7.5
+    },
+    "phenmor": {
+      "market_volume": 6.173786,
+      "price_ceiling": 8.209746
+    },
+    "plague_keewar": {
+      "market_volume": 4.369448,
+      "price_ceiling": 1.666667
+    },
+    "plague_kripath": {
+      "market_volume": 4.418841,
+      "price_ceiling": 12.5
+    },
+    "plasma_sword": {
+      "market_volume": 3.433987,
+      "price_ceiling": 19.466667
+    },
+    "plinx": {
+      "market_volume": 4.828314,
+      "price_ceiling": 15.0
+    },
+    "pox": {
+      "market_volume": 4.85203,
+      "price_ceiling": 6.7
+    },
+    "praedos": {
+      "market_volume": 5.164786,
+      "price_ceiling": 6.807352
+    },
+    "pride": {
+      "market_volume": 1.386294,
+      "price_ceiling": 6.1
+    },
+    "proboscis_cernos": {
+      "market_volume": 5.231109,
+      "price_ceiling": 3.333333
+    },
+    "prova": {
+      "market_volume": 3.73767,
+      "price_ceiling": 12.5
+    },
+    "pulmonars": {
+      "market_volume": 4.077537,
+      "price_ceiling": 11.0
+    },
+    "pupacyst": {
+      "market_volume": 3.332205,
+      "price_ceiling": 9.785714
+    },
+    "purgator_1": {
+      "market_volume": 3.135494,
+      "price_ceiling": 10.0
+    },
+    "pyrana": {
+      "market_volume": 5.620401,
+      "price_ceiling": 5.0
+    },
+    "quanta": {
+      "market_volume": 4.983607,
+      "price_ceiling": 7.4
+    },
+    "quartakk": {
+      "market_volume": 5.375278,
+      "price_ceiling": 25.0
+    },
+    "quassus": {
+      "market_volume": 5.342334,
+      "price_ceiling": 5.416667
+    },
+    "quatz": {
+      "market_volume": 3.73767,
+      "price_ceiling": 2.0
+    },
+    "quellor": {
+      "market_volume": 4.744932,
+      "price_ceiling": 14.0
+    },
+    "rabvee": {
+      "market_volume": 4.882802,
+      "price_ceiling": 5.294118
+    },
+    "rattleguts": {
+      "market_volume": 4.276666,
+      "price_ceiling": 4.6875
+    },
+    "rauta": {
+      "market_volume": 5.159055,
+      "price_ceiling": 5.0
+    },
+    "reaper_prime": {
+      "market_volume": 5.351858,
+      "price_ceiling": 4.0
+    },
+    "reconifex": {
+      "market_volume": 4.26268,
+      "price_ceiling": 45.0
+    },
+    "redeemer": {
+      "market_volume": 4.672829,
+      "price_ceiling": 8.125
+    },
+    "riot_848": {
+      "market_volume": 3.73767,
+      "price_ceiling": 7.916667
+    },
+    "ripkas": {
+      "market_volume": 4.276666,
+      "price_ceiling": 43.969849
+    },
+    "rubico": {
+      "market_volume": 6.161207,
+      "price_ceiling": 8.0
+    },
+    "rumblejack": {
+      "market_volume": 3.433987,
+      "price_ceiling": 2.3875
+    },
+    "ruvox": {
+      "market_volume": 4.110874,
+      "price_ceiling": 5.65931
+    },
+    "sagek_prime": {
+      "market_volume": 3.091042,
+      "price_ceiling": 6.0
+    },
+    "sampotes": {
+      "market_volume": 4.804021,
+      "price_ceiling": 8.75
+    },
+    "sarofang": {
+      "market_volume": 3.970292,
+      "price_ceiling": 10.15136
+    },
+    "sarpa": {
+      "market_volume": 4.174387,
+      "price_ceiling": 9.7
+    },
+    "scindo": {
+      "market_volume": 3.89182,
+      "price_ceiling": 14.133333
+    },
+    "scoliac": {
+      "market_volume": 3.401197,
+      "price_ceiling": 22.222222
+    },
+    "scourge": {
+      "market_volume": 4.682131,
+      "price_ceiling": 4.5
+    },
+    "scyotid": {
+      "market_volume": 3.555348,
+      "price_ceiling": 5.944444
+    },
+    "seer": {
+      "market_volume": 3.988984,
+      "price_ceiling": 3.466667
+    },
+    "sepfahn": {
+      "market_volume": 4.406719,
+      "price_ceiling": 9.166667
+    },
+    "sepulcrum": {
+      "market_volume": 3.78419,
+      "price_ceiling": 11.125
+    },
+    "serro": {
+      "market_volume": 3.367296,
+      "price_ceiling": 13.956978
+    },
+    "shaku": {
+      "market_volume": 3.988984,
+      "price_ceiling": 8.703333
+    },
+    "shedu": {
+      "market_volume": 5.78996,
+      "price_ceiling": 10.0
+    },
+    "sheev": {
+      "market_volume": 3.637586,
+      "price_ceiling": 3.333333
+    },
+    "sibear": {
+      "market_volume": 4.691348,
+      "price_ceiling": 14.814815
+    },
+    "sicarus": {
+      "market_volume": 5.978886,
+      "price_ceiling": 12.244898
+    },
+    "sigma_and_octantis": {
+      "market_volume": 3.871201,
+      "price_ceiling": 17.285714
+    },
+    "silva_and_aegis": {
+      "market_volume": 5.117994,
+      "price_ceiling": 2.5
+    },
+    "simulor": {
+      "market_volume": 4.49981,
+      "price_ceiling": 6.120612
+    },
+    "skana": {
+      "market_volume": 6.006353,
+      "price_ceiling": 7.729505
+    },
+    "skiajati": {
+      "market_volume": 4.615121,
+      "price_ceiling": 7.5
+    },
+    "slaytra": {
+      "market_volume": 3.951244,
+      "price_ceiling": 2.5
+    },
+    "snipetron": {
+      "market_volume": 4.836282,
+      "price_ceiling": 10.0
+    },
+    "sobek": {
+      "market_volume": 7.017506,
+      "price_ceiling": 10.0
+    },
+    "soma": {
+      "market_volume": 6.122493,
+      "price_ceiling": 5.833333
+    },
+    "sonicor": {
+      "market_volume": 3.713572,
+      "price_ceiling": 4.0
+    },
+    "spectra": {
+      "market_volume": 5.298317,
+      "price_ceiling": 7.55
+    },
+    "spinnerex": {
+      "market_volume": 2.639057,
+      "price_ceiling": 7.25
+    },
+    "spira": {
+      "market_volume": 4.330733,
+      "price_ceiling": 1.5
+    },
+    "sporelacer": {
+      "market_volume": 4.955827,
+      "price_ceiling": 4.0
+    },
+    "sporothrix": {
+      "market_volume": 5.805135,
+      "price_ceiling": 4.375
+    },
+    "stahlta": {
+      "market_volume": 5.902633,
+      "price_ceiling": 8.99
+    },
+    "staticor": {
+      "market_volume": 4.174387,
+      "price_ceiling": 13.864005
+    },
+    "steflos": {
+      "market_volume": 4.574711,
+      "price_ceiling": 7.5
+    },
+    "stinger": {
+      "market_volume": 4.574711,
+      "price_ceiling": 4.526
+    },
+    "stradavar": {
+      "market_volume": 4.465908,
+      "price_ceiling": 9.125
+    },
+    "stropha": {
+      "market_volume": 5.030438,
+      "price_ceiling": 2.56476
+    },
+    "strun": {
+      "market_volume": 6.770789,
+      "price_ceiling": 6.666667
+    },
+    "stubba": {
+      "market_volume": 3.970292,
+      "price_ceiling": 8.571429
+    },
+    "stug": {
+      "market_volume": 5.337538,
+      "price_ceiling": 7.52
+    },
+    "sun_and_moon": {
+      "market_volume": 4.343805,
+      "price_ceiling": 4.444444
+    },
+    "supra": {
+      "market_volume": 4.75359,
+      "price_ceiling": 9.3
+    },
+    "sweeper": {
+      "market_volume": 4.158883,
+      "price_ceiling": 73.684211
+    },
+    "syam": {
+      "market_volume": 5.332719,
+      "price_ceiling": 12.0
+    },
+    "sybaris": {
+      "market_volume": 5.948035,
+      "price_ceiling": 7.5
+    },
+    "sydon": {
+      "market_volume": 3.433987,
+      "price_ceiling": 6.55
+    },
+    "synapse": {
+      "market_volume": 5.826,
+      "price_ceiling": 6.666667
+    },
+    "tak_and_lug": {
+      "market_volume": 2.302585,
+      "price_ceiling": 1.555556
+    },
+    "talons": {
+      "market_volume": 2.833213,
+      "price_ceiling": 4.375
+    },
+    "tatsu": {
+      "market_volume": 5.356586,
+      "price_ceiling": 5.0
+    },
+    "tazicor": {
+      "market_volume": 4.26268,
+      "price_ceiling": 20.512821
+    },
+    "tekko": {
+      "market_volume": 4.691348,
+      "price_ceiling": 16.322089
+    },
+    "tenet_agendus": {
+      "market_volume": 4.430817,
+      "price_ceiling": 6.0
+    },
+    "tenet_diplos": {
+      "market_volume": 5.509388,
+      "price_ceiling": 10.78125
+    },
+    "tenet_envoy": {
+      "market_volume": 5.771441,
+      "price_ceiling": 6.003002
+    },
+    "tenet_exec": {
+      "market_volume": 4.990433,
+      "price_ceiling": 4.102564
+    },
+    "tenet_grigori": {
+      "market_volume": 4.248495,
+      "price_ceiling": 5.733333
+    },
+    "tenet_livia": {
+      "market_volume": 4.919981,
+      "price_ceiling": 14.642857
+    },
+    "tenet_spirex": {
+      "market_volume": 4.317488,
+      "price_ceiling": 4.506667
+    },
+    "tenora": {
+      "market_volume": 5.003946,
+      "price_ceiling": 2.294367
+    },
+    "tetra": {
+      "market_volume": 4.727388,
+      "price_ceiling": 4.444
+    },
+    "thalys": {
+      "market_volume": 4.691348,
+      "price_ceiling": 4.249913
+    },
+    "thornbak": {
+      "market_volume": 2.484907,
+      "price_ceiling": 4.0
+    },
+    "tiberon": {
+      "market_volume": 5.170484,
+      "price_ceiling": 8.110545
+    },
+    "tigris": {
+      "market_volume": 4.927254,
+      "price_ceiling": 10.666667
+    },
+    "tipedo": {
+      "market_volume": 3.73767,
+      "price_ceiling": 7.777778
+    },
+    "tombfinger": {
+      "market_volume": 5.036953,
+      "price_ceiling": 3.454545
+    },
+    "tonbo": {
+      "market_volume": 3.496508,
+      "price_ceiling": 39.130435
+    },
+    "tonkkatt": {
+      "market_volume": 2.397895,
+      "price_ceiling": 10.414894
+    },
+    "tonkor": {
+      "market_volume": 5.726848,
+      "price_ceiling": 5.37236
+    },
+    "torid": {
+      "market_volume": 8.011023,
+      "price_ceiling": 7.147248
+    },
+    "trumna": {
+      "market_volume": 6.068426,
+      "price_ceiling": 5.555556
+    },
+    "twin_basolk": {
+      "market_volume": 3.332205,
+      "price_ceiling": 19.0
+    },
+    "twin_grakatas": {
+      "market_volume": 4.094345,
+      "price_ceiling": 18.3
+    },
+    "twin_gremlins": {
+      "market_volume": 4.127134,
+      "price_ceiling": 10.0
+    },
+    "twin_kohmak": {
+      "market_volume": 4.382027,
+      "price_ceiling": 6.8992
+    },
+    "twin_krohkur": {
+      "market_volume": 3.135494,
+      "price_ceiling": 18.725618
+    },
+    "twin_rogga": {
+      "market_volume": 3.89182,
+      "price_ceiling": 3.705076
+    },
+    "twin_vipers": {
+      "market_volume": 3.7612,
+      "price_ceiling": 16.666667
+    },
+    "tysis": {
+      "market_volume": 4.691348,
+      "price_ceiling": 6.18625
+    },
+    "vadarya_prime": {
+      "market_volume": 4.330733,
+      "price_ceiling": 4.0
+    },
+    "vastilok": {
+      "market_volume": 4.356709,
+      "price_ceiling": 3.75
+    },
+    "vasto": {
+      "market_volume": 5.370638,
+      "price_ceiling": 20.02002
+    },
+    "vectis": {
+      "market_volume": 6.331502,
+      "price_ceiling": 83.333333
+    },
+    "veldt": {
+      "market_volume": 3.951244,
+      "price_ceiling": 4.4995
+    },
+    "velocitus": {
+      "market_volume": 5.710427,
+      "price_ceiling": 6.666
+    },
+    "velox": {
+      "market_volume": 4.976734,
+      "price_ceiling": 4.5
+    },
+    "venato": {
+      "market_volume": 4.127134,
+      "price_ceiling": 8.0
+    },
+    "venka": {
+      "market_volume": 4.820282,
+      "price_ceiling": 4.95
+    },
+    "verdilac": {
+      "market_volume": 3.663562,
+      "price_ceiling": 3.433333
+    },
+    "verglas": {
+      "market_volume": 6.59987,
+      "price_ceiling": 8.920383
+    },
+    "vericres": {
+      "market_volume": 4.110874,
+      "price_ceiling": 1.5
+    },
+    "vermisplicer": {
+      "market_volume": 5.525453,
+      "price_ceiling": 5.516667
+    },
+    "vesper_77": {
+      "market_volume": 4.49981,
+      "price_ceiling": 4.066667
+    },
+    "vinquibus": {
+      "market_volume": 3.688879,
+      "price_ceiling": 6.5625
+    },
+    "vinquibus_melee": {
+      "market_volume": 2.890372,
+      "price_ceiling": 1.125
+    },
+    "viper": {
+      "market_volume": 3.178054,
+      "price_ceiling": 6.5
+    },
+    "vitrica": {
+      "market_volume": 4.736198,
+      "price_ceiling": 3.333333
+    },
+    "volnus": {
+      "market_volume": 4.787492,
+      "price_ceiling": 6.3999
+    },
+    "vulcax": {
+      "market_volume": 3.332205,
+      "price_ceiling": 33.5
+    },
+    "vulkar": {
+      "market_volume": 4.787492,
+      "price_ceiling": 6.25
+    },
+    "vulklok": {
+      "market_volume": 4.094345,
+      "price_ceiling": 29.9998
+    },
+    "war": {
+      "market_volume": 4.85203,
+      "price_ceiling": 5.0
+    },
+    "wolf_sledge": {
+      "market_volume": 4.787492,
+      "price_ceiling": 2.678316
+    },
+    "wrath": {
+      "market_volume": 2.079442,
+      "price_ceiling": 1.8
+    },
+    "xoris": {
+      "market_volume": 4.718499,
+      "price_ceiling": 12.0
+    },
+    "zakti": {
+      "market_volume": 4.043051,
+      "price_ceiling": 6.25
+    },
+    "zarr": {
+      "market_volume": 5.934894,
+      "price_ceiling": 6.106106
+    },
+    "zenistar": {
+      "market_volume": 4.394449,
+      "price_ceiling": 7.4
+    },
+    "zenith": {
+      "market_volume": 5.966147,
+      "price_ceiling": 8.0
+    },
+    "zhuge": {
+      "market_volume": 4.553877,
+      "price_ceiling": 3.125
+    },
+    "zylok": {
+      "market_volume": 4.543295,
+      "price_ceiling": 4.545455
+    },
+    "zymos": {
+      "market_volume": 4.624973,
+      "price_ceiling": 5.555556
+    }
+  },
+  "defaults": {
+    "market_volume": 4.553877,
+    "price_ceiling": 6.729778
+  },
+  "_note": "market_volume = log1p(listing count), price_ceiling = p95/p50 spread"
+}

@@ -1,0 +1,182 @@
+{
+  "critical_chance": {
+    "positive_weight": 10,
+    "negative_weight": 10,
+    "note": "CC - Critical Chance. Devastating as negative, essential as positive on crit weapons.",
+    "harmless": false
+  },
+  "critical_damage": {
+    "positive_weight": 10,
+    "negative_weight": 10,
+    "note": "CD - Critical Damage. Devastating as negative, essential as positive on crit weapons.",
+    "harmless": false
+  },
+  "critical_chance_on_slide_attack": {
+    "positive_weight": 0,
+    "negative_weight": 2,
+    "note": "Slide Crit. Niche stat, only Maiming Strike builds care.",
+    "harmless": true
+  },
+  "cold_damage": {
+    "positive_weight": 2,
+    "note": "Cold Damage. Good elemental, harmful to lose as negative.",
+    "harmless": false
+  },
+  "electric_damage": {
+    "positive_weight": 7,
+    "note": "Electric Damage. Good elemental, Melee Influence enabler.",
+    "harmless": false
+  },
+  "heat_damage": {
+    "positive_weight": 3,
+    "note": "Heat Damage. Good elemental, armor strip utility.",
+    "harmless": false
+  },
+  "toxin_damage": {
+    "positive_weight": 8,
+    "note": "Toxin Damage. Good elemental, bypasses shields.",
+    "harmless": false
+  },
+  "impact_damage": {
+    "positive_weight": 0,
+    "negative_weight": 0,
+    "note": "Impact Damage. Generally bad as positive (can dilute slash weighting). Harmless as negative on elemental weapons (0 weight), somewhat harmful on physical weapons.",
+    "harmless": true
+  },
+  "puncture_damage": {
+    "positive_weight": 0,
+    "negative_weight": 1,
+    "note": "Puncture Damage. Same as impact — bad as positive, mid-tier as negative.",
+    "harmless": true
+  },
+  "slash_damage": {
+    "positive_weight": 0,
+    "negative_weight": 2,
+    "note": "Slash Damage. Good on slash-weighted weapons. Harmful to lose as negative on slash builds.",
+    "harmless": true
+  },
+  "base_damage_%2F_melee_damage": {
+    "positive_weight": 9,
+    "negative_weight": 10,
+    "note": "Base Damage / Melee Damage. Universal multiplier. Essential positive, devastating negative.",
+    "harmless": false
+  },
+  "damage_vs_corpus": {
+    "positive_weight": 0,
+    "negative_weight": 10,
+    "note": "Damage vs Corpus. Faction-specific, generally bad. Low impact as negative.",
+    "harmless": false
+  },
+  "damage_vs_grineer": {
+    "positive_weight": 0,
+    "negative_weight": 10,
+    "note": "Damage vs Grineer. More relevant due to armor but still faction-locked.",
+    "harmless": false
+  },
+  "damage_vs_infested": {
+    "positive_weight": 0,
+    "negative_weight": 8,
+    "note": "Damage vs Infested. Least relevant faction. Negligible as negative.",
+    "harmless": false
+  },
+  "fire_rate_%2F_attack_speed": {
+    "positive_weight": 8,
+    "negative_weight": 10,
+    "note": "Fire Rate / Attack Speed. DPS multiplier. Strong positive, harmful negative on most weapons.",
+    "harmless": false
+  },
+  "multishot": {
+    "positive_weight": 10,
+    "negative_weight": 10,
+    "note": "Multishot. Best-in-slot on nearly every gun. Devastating negative.",
+    "harmless": false
+  },
+  "status_chance": {
+    "positive_weight": 7,
+    "negative_weight": 9,
+    "note": "Status Chance. Essential on status builds. Harmful to lose on primer/CO builds.",
+    "harmless": false
+  },
+  "status_duration": {
+    "positive_weight": 0,
+    "negative_weight": 10,
+    "note": "Status Duration. Situational. Can be harmful on slash builds (delays ticks).",
+    "harmless": false
+  },
+  "ammo_maximum": {
+    "positive_weight": 0,
+    "negative_weight": 2,
+    "note": "Ammo Maximum. Low value positive. Harmful negative on ammo-hungry weapons. Harmless on battery weapons.",
+    "harmless": true
+  },
+  "magazine_capacity": {
+    "positive_weight": 0,
+    "negative_weight": 4,
+    "note": "Magazine Capacity. QoL positive. Harmful negative on most weapons. Harmless on single-shot mag / battery.",
+    "harmless": true
+  },
+  "reload_speed": {
+    "positive_weight": 0,
+    "negative_weight": 7,
+    "note": "Reload Speed. Good QoL positive. Harmful negative on weapons with long reloads.",
+    "harmless": false
+  },
+  "punch_through": {
+    "positive_weight": 0,
+    "note": "Punch Through. Good positive for AoE/group clear. Mostly harmless negative.",
+    "harmless": false
+  },
+  "projectile_speed": {
+    "positive_weight": 0,
+    "negative_weight": 5,
+    "note": "Projectile Speed. Good on projectile weapons. Harmless negative on hitscan/beam weapons.",
+    "harmless": true
+  },
+  "weapon_recoil": {
+    "positive_weight": 0,
+    "negative_weight": 1,
+    "note": "Weapon Recoil. +Recoil (more recoil) is the negative form. Mildly annoying but not build-breaking. Harmless on beam/AoE.",
+    "harmless": true
+  },
+  "zoom": {
+    "positive_weight": 0,
+    "negative_weight": 0,
+    "note": "Zoom. Worthless positive. +Zoom as negative is entirely harmless.",
+    "harmless": true
+  },
+  "combo_duration": {
+    "positive_weight": 0,
+    "negative_weight": 5,
+    "note": "Combo Duration. Good on combo melee builds. Harmful to lose.",
+    "harmless": false
+  },
+  "finisher_damage": {
+    "positive_weight": 0,
+    "negative_weight": 0,
+    "note": "Finisher Damage. Niche positive. -Finisher is entirely harmless — no melee uses finishers as main DPS.",
+    "harmless": true
+  },
+  "range": {
+    "positive_weight": 9,
+    "negative_weight": 10,
+    "note": "Range. Essential on melee. Devastating as negative.",
+    "harmless": false
+  },
+  "channeling_damage": {
+    "positive_weight": 8,
+    "note": "Initial Combo. Essential for heavy attack / gunblade builds. Harmful to lose.",
+    "harmless": false
+  },
+  "channeling_efficiency": {
+    "positive_weight": 0,
+    "negative_weight": 3,
+    "note": "Heavy Attack Efficiency. Good on heavy/spam builds. Situationally harmful.",
+    "harmless": false
+  },
+  "chance_to_gain_extra_combo_count": {
+    "positive_weight": 0,
+    "negative_weight": 10,
+    "note": "Combo Count Chance. Good on light attack combo builds. Situationally harmful.",
+    "harmless": false
+  }
+}

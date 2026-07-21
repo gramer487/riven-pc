@@ -1,0 +1,25 @@
+# ── Secrets ──
+.env
+
+# ── Large source databases ──
+data/backup.db
+data/marketbot.db
+
+# ── Generated training artifacts ──
+data/training.parquet
+data/features.parquet
+data/test_backup.parquet
+data/test_marketbot.parquet
+
+# ── Runtime generated ──
+data/user_collected.db
+data/trash_cache.json
+
+# ── Python ──
+__pycache__/
+*.pyc
+*.pyo
+
+# ── OS ──
+.DS_Store
+Thumbs.db
