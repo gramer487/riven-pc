@@ -65,6 +65,32 @@ def init_db():
         except sqlite3.OperationalError:
             pass  # column already exists
 
+    # ── Price check log table ──
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS price_checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source TEXT NOT NULL,
+            weapon TEXT,
+            pos1_name TEXT,
+            pos1_val REAL,
+            pos2_name TEXT,
+            pos2_val REAL,
+            pos3_name TEXT,
+            pos3_val REAL,
+            neg_name TEXT,
+            neg_val REAL,
+            rolls INTEGER,
+            rank INTEGER,
+            predicted_price INTEGER,
+            confidence_low INTEGER,
+            confidence_high INTEGER,
+            via TEXT,
+            wfm_listed_price INTEGER,
+            wfm_seller TEXT,
+            created_at TEXT NOT NULL
+        )
+    """)
+
     conn.commit()
     conn.close()
 
@@ -151,6 +177,78 @@ def insert_submission(
     row_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
     conn.close()
     return row_id
+
+
+def insert_price_check(
+    source: str,
+    price_result: dict,
+    weapon: str = None,
+    pos_entries: list = None,
+    neg_entry: dict = None,
+    rolls: int = 0,
+    rank: int = 8,
+    wfm_listed_price: int = None,
+    wfm_seller: str = None,
+):
+    """Log a price check result. Fire-and-forget — errors are silent.
+
+    Args:
+        source: "image", "wfm", or "beta_test"
+        price_result: dict from predict_price() — {price, confidence_low, confidence_high, via}
+        weapon: API weapon_url_name
+        pos_entries: List of {api_name, value} dicts
+        neg_entry: {api_name, value} or None
+        rolls: Roll count
+        rank: Mod rank
+        wfm_listed_price: WFM buyout/starting price (wfm only)
+        wfm_seller: WFM seller ingame name (wfm only)
+    """
+    try:
+        conn = _connect()
+
+        pos1_name = pos1_val = pos2_name = pos2_val = None
+        pos3_name = pos3_val = neg_name = neg_val = None
+
+        if pos_entries:
+            for i, p in enumerate(pos_entries[:3]):
+                if i == 0:
+                    pos1_name, pos1_val = p.get("api_name"), p.get("value")
+                elif i == 1:
+                    pos2_name, pos2_val = p.get("api_name"), p.get("value")
+                elif i == 2:
+                    pos3_name, pos3_val = p.get("api_name"), p.get("value")
+
+        if neg_entry:
+            neg_name = neg_entry.get("api_name")
+            neg_val = neg_entry.get("value")
+
+        conn.execute(
+            """
+            INSERT INTO price_checks (
+                source, weapon,
+                pos1_name, pos1_val, pos2_name, pos2_val, pos3_name, pos3_val,
+                neg_name, neg_val, rolls, rank,
+                predicted_price, confidence_low, confidence_high, via,
+                wfm_listed_price, wfm_seller,
+                created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                source, weapon,
+                pos1_name, pos1_val, pos2_name, pos2_val, pos3_name, pos3_val,
+                neg_name, neg_val, rolls, rank,
+                price_result.get("price"),
+                price_result.get("confidence_low"),
+                price_result.get("confidence_high"),
+                price_result.get("via"),
+                wfm_listed_price, wfm_seller,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass  # never crash the bot over a log write
 
 
 def get_user_stats(user_id: str) -> dict:

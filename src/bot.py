@@ -19,8 +19,11 @@ import requests
 
 # Sibling imports
 from ocr import process_riven_image, init_ocr
-from collected_db import init_db as init_collected_db, insert_submission, get_user_stats, get_global_stats
+from collected_db import init_db as init_collected_db, insert_submission, get_user_stats, get_global_stats, insert_price_check
 from inference import predict_price
+from grading import GradeCalculator
+
+_grader = GradeCalculator()
 
 # Thread pool for running blocking OCR/model calls without stalling the event loop
 _executor = ThreadPoolExecutor(max_workers=2)
@@ -482,6 +485,50 @@ def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
 
 # ── Beta Price Embed ─────────────────────────────────────────────────────────
 
+def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | None,
+                           rank: int) -> dict:
+    """Get grade letter for each stat. Returns {api_name: grade_letter} lookup."""
+    attributes = []
+    for p in pos_entries:
+        api_name = p.get("api_name", "")
+        if api_name and p.get("value") is not None:
+            attributes.append({"url_name": api_name, "value": p["value"], "positive": True})
+    if neg_entry and neg_entry.get("api_name") and neg_entry.get("value") is not None:
+        attributes.append({"url_name": neg_entry["api_name"], "value": abs(neg_entry["value"]), "positive": False})
+
+    if not attributes or not weapon:
+        return {}
+
+    auction = {"item": {"weapon_url_name": weapon, "attributes": attributes, "mod_rank": rank}}
+    try:
+        grades = _grader.calculate_grades(auction)
+    except Exception:
+        return {}
+    return {g["url_name"]: g["grade_letter"] for g in grades if g.get("grade_letter")}
+
+
+def _build_stat_lines(pos_entries: list, neg_entry: dict | None,
+                      grade_lookup: dict) -> list:
+    """Build formatted stat lines with grade letters for Discord embeds."""
+    lines = []
+    for p in pos_entries:
+        api = p.get("api_name", "?")
+        name = _stat_display_name(api)
+        grade = grade_lookup.get(api, "")
+        grade_str = f" `[{grade}]`" if grade else ""
+        lines.append(f"+{_format_stat_value(p)} {name}{grade_str}")
+
+    if neg_entry:
+        api = neg_entry.get("api_name", "?")
+        name = _stat_display_name(api)
+        grade = grade_lookup.get(api, "")
+        grade_str = f" `[{grade}]`" if grade else ""
+        if neg_entry.get("_faction_multiplier") is not None:
+            lines.append(f"{_format_stat_value(neg_entry)} {name}{grade_str}")
+        else:
+            lines.append(f"-{_format_stat_value(neg_entry)} {name}{grade_str}")
+    return lines
+
 
 def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
                             price_result: dict = None) -> discord.Embed:
@@ -563,18 +610,9 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
         color=color,
     )
 
-    # Stat summary
-    stat_lines = []
-    for p in pos_entries:
-        name = _stat_display_name(p.get("api_name", p.get("ocr_name", "?")))
-        stat_lines.append(f"+{_format_stat_value(p)} {name}")
-
-    if neg_entry:
-        name = _stat_display_name(neg_entry.get("api_name", neg.get("ocr_name", "?")))
-        if neg_entry.get("_faction_multiplier") is not None:
-            stat_lines.append(f"{_format_stat_value(neg_entry)} {name}")
-        else:
-            stat_lines.append(f"-{_format_stat_value(neg_entry)} {name}")
+    # Stat summary with grade letters
+    grade_lookup = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
 
     if stat_lines:
         embed.add_field(
@@ -670,16 +708,9 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
             inline=True,
         )
 
-    # Stat summary
-    stat_lines = []
-    for p in pos_entries:
-        name = _stat_display_name(p.get("api_name", "?"))
-        val = p.get("value", 0)
-        stat_lines.append(f"+{val}% {name}")
-    if neg_entry:
-        name = _stat_display_name(neg_entry.get("api_name", "?"))
-        val = neg_entry.get("value", 0)
-        stat_lines.append(f"-{abs(val)}% {name}")
+    # Stat summary with grade letters
+    grade_lookup = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
 
     if stat_lines:
         embed.add_field(
@@ -820,6 +851,27 @@ def main():
         embed = _build_beta_price_embed(result["ocr"], price_result=result["price"])
         await interaction.followup.send(embed=embed)
 
+        # Log to database
+        if result.get("price") and "error" not in result["price"]:
+            ocr = result["ocr"]
+            pos_entries = []
+            for p in ocr.get("positives", []):
+                if p.get("api_name") and p.get("value") is not None:
+                    pos_entries.append({"api_name": p["api_name"], "value": p["value"]})
+            neg = ocr.get("negative")
+            neg_entry = None
+            if neg and neg.get("api_name") and neg.get("value") is not None:
+                neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
+            insert_price_check(
+                source="image",
+                price_result=result["price"],
+                weapon=ocr.get("weapon"),
+                pos_entries=pos_entries,
+                neg_entry=neg_entry,
+                rolls=ocr.get("rolls") or 0,
+                rank=min(int(ocr.get("mr") or ocr.get("rank_from_dots") or 8), 8),
+            )
+
     @price_group.command(name="wfm", description="Price a riven from a warframe.market auction link")
     @app_commands.describe(
         link="Full warframe.market auction URL",
@@ -856,6 +908,20 @@ def main():
 
         embed = _build_wfm_price_embed(result)
         await interaction.followup.send(embed=embed)
+
+        # Log to database
+        if result.get("price") and "error" not in result["price"]:
+            insert_price_check(
+                source="wfm",
+                price_result=result["price"],
+                weapon=result.get("weapon"),
+                pos_entries=result.get("pos_entries", []),
+                neg_entry=result.get("neg_entry"),
+                rolls=result.get("rolls", 0),
+                rank=result.get("rank", 8),
+                wfm_listed_price=result.get("listed_price"),
+                wfm_seller=result.get("seller_name"),
+            )
 
     tree.add_command(price_group)
 
@@ -954,6 +1020,27 @@ def main():
         embed = _build_beta_price_embed(result["ocr"], image_attachment.url, result["price"])
 
         await progress_msg.edit(content=None, embed=embed)
+
+        # Log to database
+        if result.get("price") and "error" not in result["price"]:
+            ocr = result["ocr"]
+            pos_entries = []
+            for p in ocr.get("positives", []):
+                if p.get("api_name") and p.get("value") is not None:
+                    pos_entries.append({"api_name": p["api_name"], "value": p["value"]})
+            neg = ocr.get("negative")
+            neg_entry = None
+            if neg and neg.get("api_name") and neg.get("value") is not None:
+                neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
+            insert_price_check(
+                source="beta_test",
+                price_result=result["price"],
+                weapon=ocr.get("weapon"),
+                pos_entries=pos_entries,
+                neg_entry=neg_entry,
+                rolls=ocr.get("rolls") or 0,
+                rank=min(int(ocr.get("mr") or ocr.get("rank_from_dots") or 8), 8),
+            )
 
     bot.run(token)
 

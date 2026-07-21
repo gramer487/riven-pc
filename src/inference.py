@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from features import engineer_features, get_stat_bonus
+from features import engineer_features, get_stat_bonus, is_hard_kill_neg
 from trash_cache import get_trash_floor as _cached_trash
 
 PROJECT_DIR = Path(__file__).parent.parent
@@ -143,6 +143,19 @@ class PricePredictor:
                     "via": "2p1n_trash_floor",
                 }
             # Viable 2p1n → fall through to model
+
+        # ── Hard kill negatives → forced trash floor ──────────────────────
+        # Any negative with weight >= 10 in stat_weights.json kills the riven
+        # unless the weapon has a specific exception (e.g. Felarx -cc).
+        if has_neg and neg_entry and is_hard_kill_neg(weapon, neg_entry.get("api_name", "")):
+            price = floor
+            return {
+                "price": price,
+                "log_price": round(math.log1p(price), 4),
+                "confidence_low": max(5, floor - 10),
+                "confidence_high": price + 50,
+                "via": "kill_neg",
+            }
 
         # ── Model inference ─────────────────────────────────────────────────
         log_price = self._predict_log_price(feat, weapon, n_pos, has_neg)

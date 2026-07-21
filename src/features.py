@@ -33,6 +33,8 @@ _WEAPON_NEG_EXCEPTIONS: Dict[str, set] = {
     "felarx": {"critical_chance"},          # 0% base CC — -CC is completely harmless
     "phenmor": {"critical_chance"},          # 0% base CC in incarnon form
     "laetum": {"critical_chance"},           # 0% base CC in incarnon form
+    "magistar": {"status_duration"},         # -sd doesn't matter on slam builds
+    "ogris": {"status_duration"},            # -sd acceptable on AoE launcher
 }
 
 
@@ -61,9 +63,8 @@ def _get_csv_index() -> Dict[str, dict]:
 def get_stat_bonus(weapon: str, pos_entries: List[dict]) -> int:
     """Compute how much above trash floor the stats justify.
 
-    0  = pure trash (no stats in CSV tiers)
-    50 = one decent stat in CSV Best/Second tier
-    100 = two or more stats in CSV Best/Second tier
+    Scale: 0 matches = 0, 1 = 50, 2 = 150, 3 = 300.
+    Only counts stats in the weapon's CSV Best or Second tier.
     """
     csv_index = _get_csv_index()
     csv_data = csv_index.get(weapon.lower(), {})
@@ -84,11 +85,26 @@ def get_stat_bonus(weapon: str, pos_entries: List[dict]) -> int:
         if api_name and api_name in good_tiers:
             count += 1
 
-    if count >= 2:
-        return 100
-    elif count == 1:
-        return 50
-    return 0
+    # 0→0, 1→50, 2→150, 3→300
+    return {0: 0, 1: 50, 2: 150, 3: 300}.get(count, 300)
+
+
+def is_hard_kill_neg(weapon: str, neg_api_name: str) -> bool:
+    """Check if a negative stat is a hard kill — weight >= 10 with no weapon exception.
+
+    Hard kill = the riven is forced to trash floor regardless of positives.
+    Weapon exceptions (e.g. Felarx -cc) bypass the kill.
+    """
+    if not neg_api_name:
+        return False
+    weights = _get_stat_weights()
+    w = weights.get(neg_api_name, {})
+    if w.get("negative_weight", 0) < 10:
+        return False
+    exceptions = _WEAPON_NEG_EXCEPTIONS.get(weapon.lower(), set())
+    if neg_api_name in exceptions:
+        return False
+    return True
 
 
 def _load_abbrev_map() -> Dict[str, str]:
