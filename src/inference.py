@@ -44,6 +44,109 @@ def _get_trash_floor(weapon: str, stat_bonus: int) -> int:
         return _FALLBACK.get("rifle", 15) + stat_bonus
 
 
+def _compute_grade_multiplier(
+    weapon: str,
+    pos_entries: List[dict],
+    neg_entry: Optional[dict],
+    rolls: int = 0,
+    rank: int = 8,
+) -> float:
+    """Compute a price multiplier based on grade thresholds.
+
+    Middle grades (C+ through A) are neutral (×1.0) — they don't
+    differentiate price. Only extremes matter:
+
+    - Triple A (all 3 positives ≥ A-): ×1.30 boost
+    - Quad A (triple A + neg ≥ A-): additional ×1.15 (≈ ×1.50 total)
+    - Each positive C- or worse (< −3.5): ×0.82 penalty (stacks)
+    - Negative C- or worse: ×0.90 penalty (milder than positives)
+
+    Stats with positive_weight=0 (dead stats: SD, zoom, impact, etc.)
+    are excluded — an A-grade dead stat doesn't make the riven better,
+    and a C- dead stat doesn't make it worse.
+    """
+    from grading import GradeCalculator
+    from features import _get_stat_weights
+
+    calc = GradeCalculator()
+
+    attrs = []
+    for e in pos_entries:
+        if e.get("api_name"):
+            attrs.append({
+                "url_name": e["api_name"],
+                "value": e.get("value", 0) or 0,
+                "positive": True,
+            })
+    if neg_entry and neg_entry.get("api_name"):
+        attrs.append({
+            "url_name": neg_entry["api_name"],
+            "value": neg_entry.get("value", 0) or 0,
+            "positive": False,
+        })
+
+    auction = {
+        "item": {
+            "weapon_url_name": weapon,
+            "attributes": attrs,
+            "mod_rank": rank,
+        }
+    }
+
+    try:
+        grades = calc.calculate_grades(auction)
+    except KeyError:
+        return 1.0
+
+    pos_grades = [g for g in grades if g.get("positive")]
+    neg_grades = [g for g in grades if not g.get("positive")]
+
+    if not pos_grades:
+        return 1.0
+
+    # ── Filter out dead stats (positive_weight=0) ──
+    stat_weights = _get_stat_weights()
+
+    def _is_live(grade: dict) -> bool:
+        """A stat is 'live' if it has positive_weight > 0 — it actually matters."""
+        stat_name = grade.get("url_name", "")
+        if not stat_name:
+            return True  # unknown stat, assume live (conservative)
+        w = stat_weights.get(stat_name, {})
+        return w.get("positive_weight", 0) > 0
+
+    live_pos = [g for g in pos_grades if _is_live(g)]
+
+    mult = 1.0
+
+    # ── Triple A: 3+ live positives all A- or better ──
+    # If the riven has < 3 live positives, triple-A is impossible.
+    if len(live_pos) >= 3:
+        live_pcts = [g.get("grade_pct") for g in live_pos
+                     if g.get("grade_pct") is not None]
+        if len(live_pcts) >= 3 and all(p >= 3.5 for p in live_pcts):
+            mult *= 1.30
+            # Quad A: negative is also A- or better
+            if neg_grades:
+                neg_pct = neg_grades[0].get("grade_pct")
+                if neg_pct is not None and neg_pct >= 3.5:
+                    mult *= 1.15
+
+    # ── Bad positives: C- or worse, live stats only ──
+    n_bad = sum(1 for g in live_pos
+                if g.get("grade_pct") is not None and g["grade_pct"] < -3.5)
+    if n_bad > 0:
+        mult *= max(0.40, 1.0 - 0.18 * n_bad)
+
+    # ── Bad negative: C- or worse, milder penalty ──
+    if neg_grades:
+        neg_pct = neg_grades[0].get("grade_pct")
+        if neg_pct is not None and neg_pct < -3.5:
+            mult *= 0.90
+
+    return round(mult, 4)
+
+
 class PricePredictor:
     """Loads model formula and predicts riven prices."""
 
@@ -161,9 +264,20 @@ class PricePredictor:
         log_price = self._predict_log_price(feat, weapon, n_pos, has_neg)
         model_price = max(1, round(math.expm1(log_price)))
 
+        # ── Grade-based adjustment ──────────────────────────────────────────
+        grade_mult = _compute_grade_multiplier(weapon, pos_entries, neg_entry,
+                                               rolls=rolls, rank=rank)
+        if grade_mult != 1.0:
+            model_price = max(1, round(model_price * grade_mult))
+
         # ── Floor: model can't go below heuristic trash + stat bonus ────────
         price = max(model_price, floor)
-        via = "model" if price == model_price else "trash_floor"
+        if price != model_price:
+            via = "trash_floor"
+        elif grade_mult != 1.0:
+            via = "model_graded"
+        else:
+            via = "model"
 
         low = max(1, math.expm1(log_price - self._log_rmse))
         high = math.expm1(log_price + self._log_rmse)

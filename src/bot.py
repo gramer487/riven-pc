@@ -9,8 +9,10 @@ Slash command: /stats — show how many rivens have been submitted
 import os
 import io
 import re
+import json
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import discord
 from discord import app_commands
@@ -27,6 +29,25 @@ _grader = GradeCalculator()
 
 # Thread pool for running blocking OCR/model calls without stalling the event loop
 _executor = ThreadPoolExecutor(max_workers=2)
+
+# ── User whitelist ─────────────────────────────────────────────────────────────
+
+_ALLOWED_USERS_PATH = Path(__file__).parent.parent / "data" / "allowed_users.json"
+
+def _load_allowed_users() -> set:
+    """Load allowed user IDs from JSON. Returns empty set if file missing/corrupt."""
+    try:
+        with open(_ALLOWED_USERS_PATH, "r") as f:
+            data = json.load(f)
+            return set(data.get("user_ids", []))
+    except Exception:
+        return set()
+
+def _is_allowed(interaction: discord.Interaction) -> bool:
+    """Check if the interaction user is in the whitelist."""
+    user_id = str(interaction.user.id)
+    allowed = _load_allowed_users()
+    return user_id in allowed
 
 
 # ── Executor helpers (blocking calls wrapped for asyncio) ────────────────────
@@ -409,6 +430,9 @@ class OCRResultsView(discord.ui.View):
         emoji="💰",
     )
     async def submit_valuation(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         modal = ValuationModal(self.ocr_result, self.image_url)
         await interaction.response.send_modal(modal)
 
@@ -779,6 +803,9 @@ def main():
     @tree.command(name="stats", description="How many rivens have been price checked")
     @app_commands.describe(invisible="Only you can see the result (default: Yes)")
     async def stats_command(interaction: discord.Interaction, invisible: bool = True):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=invisible)
 
         stats = get_global_stats()
@@ -812,6 +839,9 @@ def main():
         url: str = None,
         invisible: bool = True,
     ):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
         # Get image bytes from attachment or URL
@@ -878,6 +908,9 @@ def main():
         invisible="Only you can see the result (default: Yes)",
     )
     async def price_wfm(interaction: discord.Interaction, link: str, invisible: bool = True):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
         # Extract auction ID from URL
@@ -930,6 +963,9 @@ def main():
     @tree.context_menu(name="Price Check Riven")
     async def price_check_riven(interaction: discord.Interaction, message: discord.Message):
         """Right-click on a message with a riven image → OCR → valuation."""
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
 
         # Find an image attachment in the message
@@ -974,6 +1010,9 @@ def main():
     @tree.context_menu(name="Beta Test Price")
     async def beta_test_price(interaction: discord.Interaction, message: discord.Message):
         """Right-click image → OCR → XGBoost model → price estimate."""
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
         await interaction.response.defer(ephemeral=True, thinking=True)
 
         # Find an image attachment in the message
