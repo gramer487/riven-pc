@@ -81,14 +81,15 @@ Before the model runs, pattern-based rules filter known-bad configurations. The 
 |---|---|---|
 | 2p0n, 3p0n | No negative = no market value regardless of stat quality | Trash floor + stat bonus |
 | 2p1n | Only ~40 weapons support 2p1n (weapons where median 2p1n price > 500p in training data) | Trash floor + stat bonus if unsupported, model if supported |
-| 3p1n | Standard riven format — always routed to model, with trash floor as lower bound | max(model_price, trash_floor + stat_bonus) |
+| 3p1n (hard kill neg) | Any negative with weight ≥10 in stat_weights.json AND not a weapon exception (e.g. Felarx -cc) forces trash floor regardless of positive quality | Trash floor + stat bonus |
+| 3p1n (standard) | Standard riven format — routed to model, then grade-adjusted, with trash floor as lower bound | max(model × grade_mult, trash_floor + stat_bonus) |
 
 ### Trash Floor + Stat Bonus
 
 The trash floor is weapon-specific and live (not hardcoded):
 
 1. **Trash floor**: Cheapest 3 online/ingame listings for the weapon from warframe.market API, averaged — cached for 48h in [data/trash_cache.json](data/trash_cache.json). Rate-limited to 1 request per 6 seconds. Falls back to cached stale data before giving up. Only online/in-game players are counted.
-2. **Stat bonus**: +0 if no positive stats match the weapon's CSV Best/Second tier, +50 if one matches, +100 if 2+ match.
+2. **Stat bonus**: +0 if no positive stats match the weapon's CSV Best/Second tier, +50 for 1 match, +150 for 2 matches, +300 for 3 matches.
 
 This means even bad rivens get a reasonable floor: `api_trash_price + stat_bonus`.
 
@@ -192,6 +193,20 @@ grade_pct = (1.0 - grade_val) * 100               # negative stats
 
 For negatives, the letter is inverted — a mild negative (close to 0) gets an S grade; a harsh negative gets an F.
 
+### Grade-Based Price Multiplier
+
+After the model predicts, a grade threshold multiplier adjusts the result. Middle grades (C+ through A) are neutral — they don't differentiate price. Only extremes matter.
+
+| Condition | Multiplier | Effect |
+|---|---|---|
+| Mid grades (C+ through A) | ×1.00 | Flat — no grade effect |
+| Triple A (3+ live positives ≥ A-) | ×1.30 | God-roll boost |
+| Quad A (triple A + neg ≥ A-) | ×1.50 | Perfect roll premium |
+| Each positive C- or worse | ×0.82 | Stacks (floors at ×0.40) |
+| Negative C- or worse | ×0.90 | Milder than bad positive |
+
+**Dead stats** (positive_weight=0 in stat_weights.json) are excluded from all grade multiplier calculations. They don't count toward triple-A and their bad grades don't penalize. This prevents an A-grade status_duration on Torid (a beam weapon where SD does nothing) from unlocking god-roll pricing. Only "live" stats — those with positive_weight > 0 — contribute to the multiplier.
+
 ## Training Data
 
 ### Sources
@@ -289,7 +304,7 @@ These flags turn the Discord embed orange and add a "⚠️ Needs Review" sectio
 
 ## Known Limitations
 
-1. **Weapon popularity blind spot**: The model doesn't know which weapons are meta/popular. It can predict 24,000p for a Bo riven with cc/cd/fr when the real price is ~5,500p because Bo has little demand. Market volume partially addresses this but doesn't capture meta shifts.
+1. **Weapon popularity blind spot**: The model doesn't fully know which weapons are meta/popular. It can predict 24,000p for a Bo riven with cc/cd/fr when the real price is ~5,500p because Bo has little demand. Market volume partially addresses this but doesn't capture meta shifts. `data/weapon_popularity.json` (per-weapon rolled riven counts from all databases) is available as a reference but not yet wired into model features.
 
 2. **Niche weapon upside**: Low-volume weapons (Quatz, Kuva Brakk) have inverted volume-price relationships — scarcity signals collector premium, not "cheap weapon." The model underprices god rolls on obscure weapons.
 
@@ -316,4 +331,4 @@ These flags turn the Discord embed orange and add a "⚠️ Needs Review" sectio
 | `src/price_checker.py` | CLI entry point |
 | `src/bot.py` | Discord bot: /price (text/image/wfm), context menu OCR, /stats |
 | `src/ocr.py` | Riven screenshot OCR: preprocessing → RapidOCR → stat/roll/MR parsing |
-| `src/collected_db.py` | SQLite DB for user OCR submissions with valuations |
+| `src/collected_db.py` | SQLite DB for user OCR submissions + price check logging |

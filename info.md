@@ -69,7 +69,9 @@ riven pc/
     ├── Rolls & Resources - Rolls(1).csv  # Community guide: per-weapon best stats, tiers
     ├── backup.db                 # Source DB — forum riven listings (~6.5M rows)
     ├── marketbot.db              # Source DB — live buyout scans
-    ├── user_collected.db         # User OCR submissions (append-only, populated by bot)
+    ├── user_collected.db         # User OCR submissions + price check logs
+    ├── allowed_users.json        # Discord user ID whitelist for bot commands
+    ├── weapon_popularity.json    # Per-weapon rolled riven counts (all weapons, >50 threshold)
     ├── blacklist.txt             # Trusted trader names for backup.db (2,472 names)
     └── blackList(1).txt          # Trusted trader names for marketbot.db (2,350 names)
 ```
@@ -81,9 +83,10 @@ riven pc/
 ### 4.1 Runtime Modules (used by bot/CLI)
 
 #### `bot.py` — Discord Bot
-- **Size**: ~750 lines
+- **Size**: ~800 lines
 - **Dependencies**: discord.py, requests, inference, ocr, collected_db, trash_cache
 - **Entry point**: Run with `python bot.py` from `src/`
+- **Authorization**: All commands + context menu gated behind `data/allowed_users.json` whitelist. Unauthorized users get silent ephemeral "Not authorized." response.
 - **Command group**: `price = app_commands.Group(name="price")`
   - `/price weapon stats [invisible]` — text-based prediction
   - `/price image <attachment> [url] [invisible]` — OCR screenshot or image URL
@@ -93,18 +96,22 @@ riven pc/
 - **Key design**: All blocking calls (OCR, prediction, WFM API, image download) run in `ThreadPoolExecutor(max_workers=2)` to not block the Discord event loop
 - **Ephemeral**: All commands default `invisible=True` (response only visible to caller)
 - **Embeds**: `_build_beta_price_embed()` for OCR results, `_build_wfm_price_embed()` for WFM comparison (side-by-side: model vs listed, color-coded delta)
+- **Price check logging**: Every `/price image`, `/price wfm`, and `Beta Test Price` invocation logged to `user_collected.db` via `insert_price_check()` — stores weapon, stats, predicted price, pricing path, and (for wfm) listed price + seller. Silent on failure.
 
 #### `inference.py` — Price Predictor
-- **Size**: ~245 lines
-- **Dependencies**: features, trash_cache, model_formula (or xgboost as fallback)
+- **Size**: ~310 lines
+- **Dependencies**: features, trash_cache, grading, model_formula (or xgboost as fallback)
 - **Class**: `PricePredictor` — singleton, loads formula at init
 - **Key function**: `predict_price(weapon, pos_entries, neg_entry, rolls, rank)` → `{price, log_price, confidence_low, confidence_high, via}`
 - **Market rules** (applied BEFORE model):
   - No negative (2p0n/3p0n) → trash floor only
   - 2p1n on non-viable weapon → trash floor only
   - 2p1n on viable weapon → model with trash floor lower bound
-  - 3p1n → model with trash floor lower bound
-- **Viable 2p1n weapons**: 40 weapons where median 2p1n price > 500p in training data (hardcoded set)
+  - Hard kill neg (weight ≥10, no weapon exception) → trash floor only
+  - 3p1n → model, then grade-adjusted, then max vs trash floor
+- **Grade multiplier** (`_compute_grade_multiplier`): post-model adjustment based on grade thresholds — triple-A (×1.30), quad-A (×1.50), C- penalties (×0.82 per bad positive, ×0.90 for bad negative). Dead stats (positive_weight=0) excluded.
+- **True hard kill**: `is_hard_kill_neg()` in features.py checks stat_weights.json dynamically — any negative with weight ≥10 kills unless weapon has exception. Current exceptions: Felarx/Phenmor/Laetum (-cc), Magistar/Ogris (-sd).
+- **Viable 2p1n weapons**: ~40 weapons where median 2p1n price > 500p in training data (hardcoded set)
 - **Fallback**: If `model_formula.py` import fails, falls back to xgboost with `model.json`
 - **Trash floor**: `trash_cache.get_trash_floor(weapon)` → cheapest 3 online listings average + stat bonus
 
@@ -183,10 +190,12 @@ riven pc/
 - **Known accuracy**: ~80-90% on Discord-resolution screenshots. Sign detection and decimal preservation are the main failure modes.
 
 #### `collected_db.py` — User Submission Database
-- **Size**: ~175 lines
+- **Size**: ~210 lines
 - **Database**: `data/user_collected.db` (SQLite, auto-created)
-- **Schema**: `submissions` table with weapon, stats (JSON), rolls, mr, user_valuation, image_url, ocr_confidence, needs_review, created_at
-- **Key functions**: `insert_submission()`, `get_submissions()`, `get_correction_stats()`
+- **Tables**:
+  - `submissions` — weapon, stats (JSON), rolls, mr, user_valuation, image_url, ocr_confidence, needs_review, created_at
+  - `price_checks` — source, weapon, pos1-3 name/val, neg name/val, rolls, rank, predicted_price, confidence_low, confidence_high, via, wfm_listed_price, wfm_seller, created_at
+- **Key functions**: `insert_submission()`, `get_submissions()`, `get_user_stats()`, `insert_price_check()`
 
 ### 4.2 Training Modules (offline only)
 
@@ -294,7 +303,19 @@ backup.db has volume (forum listings over time); marketbot.db has high-end cover
 Sellers post joke prices (69,420, 80,085, all 5s/6s/7s/8s/9s). Training on these taught the model that 69,420p is a valid price. Filtering them doubled high-end R².
 
 ### Stat bonus on trash floor
-Even a "trash" riven with good stats is worth more than one with bad stats. The community CSV guide tells us which stats are desirable per weapon. +0/+50/+100 bonus based on how many positives match.
+Even a "trash" riven with good stats is worth more than one with bad stats. The community CSV guide tells us which stats are desirable per weapon. +0/+50/+150/+300 bonus based on how many positives match.
+
+### Grade-based price multiplier
+Grades C+ through A don't move prices — only extremes matter. Triple-A (3+ live positives all ≥ A-) boosts ×1.30. Quad-A (including A- negative) boosts ×1.50. C- or worse positives penalize ×0.82 each. C- or worse negative penalizes ×0.90. Applied post-model, pre-floor. Dead stats (positive_weight=0) excluded from grade calculations.
+
+### Dead stat filtering
+Stats with `positive_weight: 0` in `stat_weights.json` (e.g. status duration, zoom, IPS damage) are invisible to the grade multiplier. A Torid with CC/MS/SD/-Zoom at AAAA grades should not price as a god roll — SD is useless on beam weapons. Filtering dead stats ensures only meaningful grades drive the multiplier.
+
+### User whitelist
+All Discord bot commands and context menu actions are gated behind `data/allowed_users.json`. Unauthorized users get a silent ephemeral "Not authorized." response. The whitelist is read from disk at check time (no caching) so changes take effect without restart.
+
+### Price check logging
+Every `/price image`, `/price wfm`, and `Beta Test Price` invocation is logged to the `price_checks` table with weapon, stats, predicted price, pricing path, and WFM comparison data (if applicable). Fire-and-forget with silent error suppression — logging failures never surface to users.
 
 ### OCR in thread pool (not async)
 OCR and prediction are CPU-bound and make blocking HTTP calls. Discord.py's event loop must not block. `ThreadPoolExecutor(max_workers=2)` handles all heavy work.
@@ -421,6 +442,7 @@ python bot.py
 
 | Date | Change |
 |---|---|
+| 2026-08-09 | Grade-based price multiplier (triple-A/quad-A boost, C- penalty), dead stat filtering, user ID whitelist (allowed_users.json), price check logging (price_checks table), weapon popularity data (weapon_popularity.json), stat bonus rescaled to 0/50/150/300, hard kill neg rule (weight ≥10) |
 | 2026-07-20 | Current state: 1,544 trees, 32 features (29+3), dual-DB training, flex filter, neg weight features, /price image, /price wfm, invisible param |
 | Pre-2026-07 | Initial: 1,570 trees, 24 features (21+3), backup.db only, no flex filter, no neg weights |
 

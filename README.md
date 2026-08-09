@@ -80,12 +80,13 @@ An XGBoost regression model (1,544 trees, 32 features) trained on ~76,000 listin
 Flex/meme prices (repeating digits, known meme numbers above 50k) are filtered out. The trained ensemble is extracted into [src/model_formula.py](src/model_formula.py) — a pure-Python module that evaluates all trees using only `math` from stdlib.
 
 **Market rules** frame the model:
-- **Trash floor**: Fetched live from warframe.market API (cheapest online listings per weapon, cached 48h) + stat quality bonus (+0/+50/+100)
+- **Trash floor**: Fetched live from warframe.market API (cheapest online listings per weapon, cached 48h) + stat quality bonus (+0/+50/+150/+300)
 - **2p0n / 3p0n** → trash floor only (no negative = no market value)
 - **2p1n** → model only for ~40 viable weapons; others get trash floor
-- **3p1n** → model prediction, with trash floor as a lower bound
+- **Hard kill negative** → any weight ≥10 negative (e.g. -cc, -cd, -dmg) forces trash floor unless the weapon has an exception
+- **3p1n** → model prediction, then grade multiplier (triple-A/quad-A boosts, C- penalties), then max vs trash floor
 
-**Negative weight features** identify kill-stats (weight ≥9 from community stat weights) with weapon-specific exceptions (Felarx/Phenmor/Laetum don't care about -critical_chance since they have 0% base CC).
+**Negative weight features** identify kill-stats with weapon-specific exceptions (Felarx/Phenmor/Laetum -cc, Magistar/Ogris -sd). **Grade-based pricing** adjusts model output: triple-A (all 3 live positives ≥ A-) gets ×1.30, quad-A (including negative) gets ×1.50, while C- or worse stats penalize. Dead stats (positive_weight=0) are excluded from grade calculations.
 
 See [architecture.md](architecture.md) for system design and [logic.md](logic.md) for detailed algorithm and model documentation. See [info.md](info.md) for a comprehensive project overview suitable for onboarding.
 
@@ -143,9 +144,11 @@ Requires `data/backup.db`, `data/marketbot.db`, `data/blacklist.txt`, and `data/
 │   ├── Rolls & Resources - Rolls(1).csv  # Community roll guide (best stats per weapon)
 │   ├── backup.db                 # Source riven database — forum listings (~6.5M rows)
 │   ├── marketbot.db              # Source riven database — live buyout scans
-│   ├── user_collected.db         # User OCR submissions with valuations
+│   ├── user_collected.db         # User OCR submissions + price check logs
 │   ├── blacklist.txt             # Trusted trader allowlist for backup.db (2,472 names)
-│   └── blackList(1).txt          # Trusted trader allowlist for marketbot.db (2,350 names)
+│   ├── blackList(1).txt          # Trusted trader allowlist for marketbot.db (2,350 names)
+│   ├── allowed_users.json        # Discord user ID whitelist
+│   └── weapon_popularity.json    # Per-weapon rolled riven counts
 ├── info.md                       # Comprehensive project overview (agent onboarding)
 ├── logic.md                      # Algorithm & model documentation
 ├── architecture.md               # System design & data flow

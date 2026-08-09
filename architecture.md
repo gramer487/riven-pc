@@ -46,7 +46,7 @@ System design and data flow for the Riven Price Checker.
 
 | Module | Role | Dependencies |
 |---|---|---|
-| `inference.py` | Orchestrator: market rules → feature engineering → formula prediction | `features`, `trash_cache`, `model_formula` |
+| `inference.py` | Orchestrator: market rules → features → formula → grade adjustment | `features`, `trash_cache`, `model_formula` |
 | `features.py` | Compute grade percentages, CSV tier alignment, weapon flags, negative-weight features | `grading`, `pricing` (for CSV parsing) |
 | `grading.py` | Stat value → grade percentage (dispo-aware, rank-normalized) | stdlib + data files |
 | `trash_cache.py` | Fetch + cache weapon trash prices from warframe.market API (online-only filter) | `requests` (HTTP) |
@@ -115,8 +115,11 @@ User input:  "/price torid cd=120 ms=80 dmg=240 -punc=65 rolls=5"
     ┌───────────────▼─────────────────────┐
     │  inference.py: finalize             │
     │  • price = expm1(log_price)         │
+    │  • grade_mult = grade adjustment    │
+    │    (triple-A: ×1.30, quad-A: ×1.50,│
+    │     C- pos: ×0.82, C- neg: ×0.90)  │
     │  • floor = trash_api + stat_bonus   │
-    │  • final = max(model_price, floor)  │
+    │  • final = max(model × mult, floor) │
     │  • confidence: expm1(log ± RMSE)    │
     └───────────────┬─────────────────────┘
                     │
@@ -269,7 +272,7 @@ src/model_formula.py (38.4 MB, stdlib only)
 
 **Why**: Even a "trash" riven with good community-recognized stats is worth more than one with random stats. The CSV community guide identifies best/second-best stats per weapon.
 
-**How**: `features.py` indexes the CSV per weapon. For each positive stat, if it appears in the weapon's Best or Second tier, it counts toward the bonus. Bonus = 0, 50, or 100 based on 0, 1, or 2+ matching stats.
+**How**: `features.py` indexes the CSV per weapon. For each positive stat, if it appears in the weapon's Best or Second tier, it counts toward the bonus. Bonus = 0, 50, 150, or 300 based on 0, 1, 2, or 3 matching stats.
 
 ### 4. Market rules before model
 
@@ -305,7 +308,35 @@ Weapon-specific exceptions: Felarx, Phenmor, and Laetum have 0% base critical ch
 
 **How**: backup.db data filtered by `blacklist.txt` (2,472 certified traders); marketbot.db filtered by `blackList(1).txt` (2,350 certified traders, 256 overlap). Marketbot data only used for listings ≥2,000 platinum to focus on high-end signal.
 
-### 8. Flex/meme price filtering
+### 8. Grade-based price adjustment
+
+**Why**: The model treats grade percentages as continuous — a B vs B+ difference produces a price delta even though buyers don't differentiate mid-range grades. Only extremes matter: triple-A unlocks god-roll premium, C- or worse drags price down.
+
+**How**: `_compute_grade_multiplier()` in inference.py applies post-model corrections:
+- Triple A (all 3 positives ≥ A-): ×1.30 boost
+- Quad A (triple A + neg ≥ A-): ×1.50 cumulative
+- Each positive C- or worse: ×0.82 penalty (stacks, floors at ×0.40)
+- Negative C- or worse: ×0.90 milder penalty
+
+### 9. Dead stat filtering in grades
+
+**Why**: An A-grade on a dead stat (status_duration, zoom, impact, etc.) shouldn't unlock triple-A pricing. A Torid CC/MS/SD with all A's is a 2-stat riven, not a god roll — SD does nothing on beam weapons.
+
+**How**: Stats with `positive_weight: 0` in stat_weights.json are excluded from grade multiplier calculations. They don't count toward triple-A, and their bad grades don't penalize. 19 stats are classified as dead (positive_weight=0): slide crit, IPS damage types, faction damage, status duration, ammo, magazine, reload, punch through, projectile speed, recoil, zoom, combo duration, finisher, heavy efficiency, combo count chance.
+
+### 10. User whitelist for bot access
+
+**Why**: The bot runs on a shared Discord server. Not everyone should have access to the pricing model.
+
+**How**: `data/allowed_users.json` contains a `user_ids` array. Every slash command and context menu action checks `_is_allowed()` before executing. Unauthorized users get a silent ephemeral "Not authorized." response. No crash, no log spam.
+
+### 11. Price check logging
+
+**Why**: Every PC command produces valuable data — weapon, stats, predicted price, pricing path. Without logging, this data is thrown away after the embed is sent.
+
+**How**: `collected_db.insert_price_check()` writes a row to the `price_checks` table in `user_collected.db` for every `/price image`, `/price wfm`, and `Beta Test Price` invocation. Fields include weapon, all stats, predicted price, confidence bounds, pricing path (`via`), WFM listed price + seller (for wfm source). Fire-and-forget — errors are silently caught.
+
+### 12. Flex/meme price filtering
 
 **Why**: Sellers post joke prices (99,999, 66,666, 80,085, 69,420, etc.) that aren't real transactions. Training on them teaches the model that these are valid prices, poisoning high-end predictions.
 
@@ -380,7 +411,9 @@ Threshold types:
 | `data/blackList(1).txt` | Trusted trader allowlist (marketbot.db, 2,350 names) | Manual update |
 | `data/backup.db` | Source riven database — forum listings (~6.5M rows) | Static snapshot |
 | `data/marketbot.db` | Source riven database — live buyout scans | Static snapshot |
-| `data/user_collected.db` | User OCR submissions with valuations | Append-only at runtime |
+| `data/user_collected.db` | User OCR submissions with valuations + price check logs | Append-only at runtime |
+| `data/weapon_popularity.json` | Per-weapon rolled riven counts (6.47M listings) | Regenerate on data refresh |
+| `data/allowed_users.json` | Discord user ID whitelist for bot access | Manual update |
 | `data/training.parquet` | Clean combined training data | Regenerate on retrain |
 | `data/features.parquet` | Feature matrix for training | Regenerate on retrain |
 | `data/test_backup.parquet` | 5% holdout from backup.db | Regenerate on retrain |
@@ -405,4 +438,4 @@ Threshold types:
 | `/stats [invisible]` | Slash | Model statistics |
 | `Beta Test Price` | Context menu | Right-click riven screenshot → OCR + predict |
 
-All commands accept `invisible: bool = True` (defaults to ephemeral response).
+All commands accept `invisible: bool = True` (defaults to ephemeral response). All commands are gated behind `data/allowed_users.json` — unauthorized users receive a silent rejection.
