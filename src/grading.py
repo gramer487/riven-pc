@@ -282,6 +282,22 @@ class GradeCalculator:
                 if base_key and base_key not in index and base_key not in extra:
                     extra[base_key] = (family, wtype, dispo)
         index.update(extra)
+
+        # Overlay live disposition values from ExportWeapons.json
+        try:
+            try:
+                from dispo_fetcher import get_live_dispositions  # noqa: F811
+            except ModuleNotFoundError:
+                from src.dispo_fetcher import get_live_dispositions  # noqa: F811
+            live = get_live_dispositions()
+            for live_name, live_val in live.items():
+                live_key = _to_snake(live_name)
+                if live_key in index:
+                    family, wtype, _old = index[live_key]
+                    index[live_key] = (family, wtype, live_val)
+        except Exception:
+            pass
+
         return index
 
     def _load_aliases(self, path) -> Dict[str, str]:
@@ -500,14 +516,20 @@ class GradeCalculator:
     def _calc_variants_internal(
         self, attributes: list, pos_mult: float, neg_mult: float,
         mod_rank: int, variants: list, implausible_threshold: float,
+        error_margin: float = 12.0,
     ) -> tuple:
-        """Core variant calculation loop."""
+        """Core variant calculation loop.
+
+        Scores each variant by total error% — the sum of how far each
+        stat's grade_pct exceeds ±error_margin.  Lower is better.
+        """
         results: dict[str, list] = {}
-        variant_scores: list[tuple[str, int]] = []
+        variant_scores: list[tuple[str, float, int]] = []
 
         for variant in variants:
             vtype, vdispo, vname = variant["type"], variant["dispo"], variant["name"]
             variant_grades: list = []
+            total_error: float = 0.0
             implausible_count = 0
 
             for attr in attributes:
@@ -538,6 +560,11 @@ class GradeCalculator:
                     grade_pct = round((1.0 - grade_val) * 100, 2)
                 grade_letter = grade_to_letter(grade_pct)
 
+                # Continuous error: how far outside ±error_margin
+                error_pct = max(0.0, abs(grade_pct) - error_margin)
+                total_error += error_pct
+
+                # Binary implausible flag (wider threshold, used for rank correction)
                 is_implausible = abs(grade_pct) > implausible_threshold
                 if is_implausible:
                     implausible_count += 1
@@ -552,37 +579,49 @@ class GradeCalculator:
                     "base_value": base_value,
                     "dispo": vdispo,
                     "bonus_malus": bonus_malus,
+                    "error_pct": round(error_pct, 2),
                     "implausible": is_implausible,
                 })
 
-            variant_scores.append((vname, implausible_count))
+            variant_scores.append((vname, total_error, implausible_count))
             results[vname] = variant_grades
 
         return results, variant_scores
 
     @staticmethod
     def _filter_and_fallback(results: dict, variant_scores: list) -> dict:
-        """Filter variants where ALL stats are implausible."""
-        if any(c == 0 for _, c in variant_scores):
-            results = {
-                name: grades
-                for name, grades in results.items()
-                if sum(1 for g in grades if g.get("implausible", False)) == 0
-            }
-        if not results:
-            best_name = min(variant_scores, key=lambda x: x[1])[0]
-            results = {best_name: [
-                {**g, "implausible": False} for g in results.get(best_name, [])
-            ]}
-        return results
+        """Select the best variant by lowest total error%.
+
+        variant_scores is [(name, total_error, implausible_count), ...].
+        Returns {best_variant_name: [grades]}.
+        """
+        if not variant_scores:
+            return {}
+        # Sort by total_error ascending — lowest error wins
+        variant_scores.sort(key=lambda x: x[1])
+        best_name = variant_scores[0][0]
+        return {best_name: results.get(best_name, [])}
 
     def calculate_grades_all_variants(
-        self, auction: dict, implausible_threshold: float = 20.0,
+        self, auction: dict, implausible_threshold: float = 30.0,
+        error_margin: float = 12.0,
     ) -> dict:
         """Calculate grades for every variant in the weapon's riven family.
 
-        Filters out variants where ALL stats are implausible.
-        Auto-detects wrong listed rank and retries opposite."""
+        Returns the variant with the lowest total error% (sum of how far
+        each stat exceeds ±error_margin).  Also auto-detects wrong listed
+        rank and retries opposite.
+
+        Returns
+        -------
+        {
+            "best_variant": str,
+            "best_error": float,
+            "grades": [grade_dicts],        # best variant, flat list
+            "all_variants": {name: [grade_dicts]},
+            "_rank_correction": {...} | None,
+        }
+        """
         item = auction.get("item", {})
         weapon_url_name = item.get("weapon_url_name", "")
         attributes = item.get("attributes", [])
@@ -600,9 +639,11 @@ class GradeCalculator:
             return {}
 
         results, variant_scores = self._calc_variants_internal(
-            attributes, pos_mult, neg_mult, mod_rank, variants, implausible_threshold,
+            attributes, pos_mult, neg_mult, mod_rank, variants,
+            implausible_threshold, error_margin,
         )
 
+        # ── Rank correction ──────────────────────────────────────────────
         rank_correction = None
         if mod_rank in (0, 8) and results and variant_scores:
             all_implausible = all(
@@ -613,20 +654,28 @@ class GradeCalculator:
                 test_rank = 8 if mod_rank == 0 else 0
                 alt_results, alt_scores = self._calc_variants_internal(
                     attributes, pos_mult, neg_mult, test_rank,
-                    variants, implausible_threshold,
+                    variants, implausible_threshold, error_margin,
                 )
-                orig_best = min(c for _, c in variant_scores)
-                alt_best = min(c for _, c in alt_scores)
+                orig_best = min(error for _, error, _ in variant_scores)
+                alt_best = min(error for _, error, _ in alt_scores)
                 if alt_best < orig_best:
                     results, variant_scores = alt_results, alt_scores
                     rank_correction = {
-                        "original_rank": mod_rank, "corrected_rank": test_rank,
+                        "original_rank": mod_rank,
+                        "corrected_rank": test_rank,
                     }
 
-        results = self._filter_and_fallback(results, variant_scores)
-        if rank_correction:
-            results["_rank_correction"] = rank_correction
-        return results
+        # ── Select best variant ─────────────────────────────────────────
+        variant_scores.sort(key=lambda x: x[1])  # by total_error ascending
+        best_name, best_error, _ = variant_scores[0]
+
+        return {
+            "best_variant": best_name,
+            "best_error": round(best_error, 2),
+            "grades": results.get(best_name, []),
+            "all_variants": results,
+            "_rank_correction": rank_correction,
+        }
 
     def format_grades(self, auction: dict) -> str:
         """Human-readable multiline grade string for an auction."""

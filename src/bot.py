@@ -73,7 +73,7 @@ def _ocr_and_predict(image_bytes: bytes) -> dict:
         neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
 
     rolls = ocr_result.get("rolls") or 0
-    rank = min(int(ocr_result.get("mr") or ocr_result.get("rank_from_dots") or 8), 8)
+    rank = min(int(ocr_result.get("mod_rank") or ocr_result.get("rank_from_dots") or 8), 8)
 
     try:
         price_result = predict_price(
@@ -102,6 +102,8 @@ def _fetch_wfm_and_predict(auction_id: str) -> dict:
 
     item = auction.get("item", {})
     weapon = item.get("weapon_url_name", "")
+    riven_name = item.get("name", "")          # e.g. "Croni-acritor"
+    auction_id = auction.get("id", "")          # for building the WFM link
     attrs = item.get("attributes", [])
     rank = item.get("mod_rank", 8)
     rolls = item.get("re_rolls", 0)
@@ -128,6 +130,9 @@ def _fetch_wfm_and_predict(auction_id: str) -> dict:
 
     return {
         "weapon": weapon,
+        "riven_name": riven_name,
+        "auction_id": auction_id,
+        "auction_url": f"https://warframe.market/auction/{auction_id}",
         "pos_entries": pos_entries,
         "neg_entry": neg_entry,
         "rank": rank,
@@ -442,6 +447,116 @@ class OCRResultsView(discord.ui.View):
             item.disabled = True
 
 
+class RawDataView(discord.ui.View):
+    """View with a button to show raw OCR data."""
+
+    def __init__(self, ocr_result: dict):
+        super().__init__(timeout=600)
+        self.ocr_result = ocr_result
+
+    @discord.ui.button(
+        label="View Raw OCR",
+        style=discord.ButtonStyle.secondary,
+        emoji="🔍",
+    )
+    async def view_raw(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
+
+        ocr = self.ocr_result
+        lines = []
+
+        # Raw text blocks
+        raw_lines = ocr.get("ocr_raw_lines", [])
+        if raw_lines:
+            lines.append("**Raw OCR Lines:**")
+            lines.append("```")
+            for idx, text in enumerate(raw_lines):
+                lines.append(f"{idx:2d}  {text}")
+            lines.append("```")
+
+        # Merged stat lines
+        stat_lines = ocr.get("ocr_raw_stat_lines", [])
+        if stat_lines:
+            lines.append("**Merged Stat Lines:**")
+            lines.append("```")
+            for idx, text in enumerate(stat_lines):
+                lines.append(f"{idx:2d}  {text}")
+            lines.append("```")
+
+        # Confidence
+        lines.append(f"OCR Confidence: {ocr.get('avg_confidence', 0):.1%}")
+        lines.append(f"Dual-Pass Agreement: {ocr.get('dual_pass_agreement', 0):.0%}")
+
+        output = "\n".join(lines)
+        if len(output) > 2000:
+            output = output[:1990] + "\n```\n... (truncated)"
+
+        await interaction.response.send_message(output, ephemeral=True)
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+
+
+class WfmRawView(discord.ui.View):
+    """View with a button to show raw WFM auction data."""
+
+    def __init__(self, result: dict):
+        super().__init__(timeout=600)
+        self.result = result
+
+    @discord.ui.button(
+        label="View Raw Data",
+        style=discord.ButtonStyle.secondary,
+        emoji="🔍",
+    )
+    async def view_raw(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
+
+        r = self.result
+        lines = []
+        lines.append("**Auction Data:**")
+        lines.append("```")
+        lines.append(f"Weapon:     {r.get('weapon', '?')}")
+        lines.append(f"Listed:     {r.get('listed_price', 0):,}p")
+        lines.append(f"Seller:     {r.get('seller_name', '?')}")
+        lines.append(f"Rolls:      {r.get('rolls', 0)}")
+        lines.append(f"Rank:       {r.get('rank', 8)}")
+        lines.append("```")
+
+        pos = r.get("pos_entries", [])
+        neg = r.get("neg_entry")
+        if pos or neg:
+            lines.append("**Attributes:**")
+            lines.append("```")
+            for p in pos:
+                api = p.get("api_name", "?")
+                val = p.get("value", 0)
+                lines.append(f"  +{val}% {api}")
+            if neg:
+                api = neg.get("api_name", "?")
+                val = neg.get("value", 0)
+                lines.append(f"  -{val}% {api}")
+            lines.append("```")
+
+        price = r.get("price", {})
+        if price:
+            lines.append(f"Via: {price.get('via', '?')}")
+            lines.append(f"Range: {price.get('confidence_low', 0):,} – "
+                        f"{price.get('confidence_high', 0):,}p")
+
+        output = "\n".join(lines)
+        await interaction.response.send_message(output, ephemeral=True)
+
+    async def on_timeout(self):
+        for item in self.children:
+            item.disabled = True
+
+
 def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
     """Build a Discord embed showing OCR results."""
     if "error" in ocr_result:
@@ -511,7 +626,16 @@ def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
 
 def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | None,
                            rank: int) -> dict:
-    """Get grade letter for each stat. Returns {api_name: grade_letter} lookup."""
+    """Get grade letter for each stat using multi-variant grading.
+
+    Returns
+    -------
+    {
+        "grades": {api_name: grade_letter},
+        "best_variant": str | None,   # variant with least error%
+        "best_error": float | None,   # total error% for best variant
+    }
+    """
     attributes = []
     for p in pos_entries:
         api_name = p.get("api_name", "")
@@ -521,14 +645,31 @@ def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | Non
         attributes.append({"url_name": neg_entry["api_name"], "value": abs(neg_entry["value"]), "positive": False})
 
     if not attributes or not weapon:
-        return {}
+        return {"grades": {}, "best_variant": None, "best_error": None}
 
     auction = {"item": {"weapon_url_name": weapon, "attributes": attributes, "mod_rank": rank}}
     try:
-        grades = _grader.calculate_grades(auction)
+        result = _grader.calculate_grades_all_variants(auction)
     except Exception:
-        return {}
-    return {g["url_name"]: g["grade_letter"] for g in grades if g.get("grade_letter")}
+        return {"grades": {}, "best_variant": None, "best_error": None}
+
+    if not result or not result.get("grades"):
+        # Fall back to single-variant grading
+        try:
+            grades = _grader.calculate_grades(auction)
+            return {
+                "grades": {g["url_name"]: g["grade_letter"] for g in grades if g.get("grade_letter")},
+                "best_variant": None,
+                "best_error": None,
+            }
+        except Exception:
+            return {"grades": {}, "best_variant": None, "best_error": None}
+
+    return {
+        "grades": {g["url_name"]: g["grade_letter"] for g in result["grades"] if g.get("grade_letter")},
+        "best_variant": result.get("best_variant"),
+        "best_error": result.get("best_error"),
+    }
 
 
 def _build_stat_lines(pos_entries: list, neg_entry: dict | None,
@@ -555,18 +696,18 @@ def _build_stat_lines(pos_entries: list, neg_entry: dict | None,
 
 
 def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
-                            price_result: dict = None) -> discord.Embed:
+                            price_result: dict = None):
     """Build a Discord embed with OCR results + ML price estimate.
 
-    If price_result is provided (from executor), use it directly.
-    Otherwise call predict_price in-thread (for context menus).
+    Returns (embed, view) tuple. Embed shows image thumbnail, stats with
+    grades, and OCR detail. View provides a "View Raw OCR" button.
     """
     if "error" in ocr_result:
         return discord.Embed(
             title="OCR Failed",
             description="Could not read any text from the image. Please try a clearer screenshot.",
             color=0xFF4444,
-        )
+        ), None
 
     weapon = ocr_result.get("weapon")
     if not weapon:
@@ -574,7 +715,7 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
             title="Weapon Not Detected",
             description="Could not identify the weapon. Try a clearer screenshot.",
             color=0xFF4444,
-        )
+        ), None
 
     # Convert OCR result to pricing format
     pos_entries = []
@@ -604,13 +745,13 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
                 title="Pricing Error",
                 description=f"Could not price this riven: {e}",
                 color=0xFF4444,
-            )
+            ), None
     elif "error" in price_result:
         return discord.Embed(
             title="Pricing Error",
             description=f"Could not price this riven: {price_result['error']}",
             color=0xFF4444,
-        )
+        ), None
 
     price = price_result["price"]
     low = price_result["confidence_low"]
@@ -619,7 +760,7 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
 
     # Color: red-pink for model estimate, grey for trash floor
     ocr_conf = ocr_result.get("confidence_score", 0)
-    if via != "model":
+    if via not in ("model", "model_graded"):
         color = 0x888888  # grey — trash floor
     elif ocr_conf >= 0.95:
         color = 0xFF3366  # rose-red — high confidence
@@ -628,19 +769,34 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
     else:
         color = 0xFF3366  # rose-red — review needed
 
+    # Price range subtitle
+    subtitle = f"{low:,.0f} – {high:,.0f} <:plat:1529110615828725760>"
+    if via not in ("model", "model_graded"):
+        subtitle += "\n*(trash floor)*"
+
+    # Stat summary with grade letters + best variant detection
+    grade_info = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    grade_lookup = grade_info["grades"]
+    best_variant = grade_info.get("best_variant")
+    best_error = grade_info.get("best_error")
+
+    # Use best variant for title if available and different from OCR weapon
+    display_weapon = best_variant or weapon.replace("_", " ").title()
     embed = discord.Embed(
-        title=f"Riven: {weapon.replace('_', ' ').title()}",
-        description=f"### {price:,.0f} <:plat:1529110615828725760>",
+        title=f"{display_weapon}",
+        description=f"### {price:,.0f} <:plat:1529110615828725760>\n{subtitle}",
         color=color,
     )
 
-    # Stat summary with grade letters
-    grade_lookup = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    # Image thumbnail
+    if image_url:
+        embed.set_thumbnail(url=image_url)
+
     stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
 
     if stat_lines:
         embed.add_field(
-            name="Detected Stats",
+            name="Stats",
             value="\n".join(stat_lines),
             inline=False,
         )
@@ -652,6 +808,10 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
     details.append(f"MR: {rank}")
     details.append(f"OCR: {ocr_conf:.0%}")
     details.append(f"Via: {via}")
+    if best_error is not None:
+        details.append(f"Err: {best_error:.1f}%")
+    if best_variant and best_variant != weapon.replace("_", " ").title():
+        details.append(f"Var: {best_variant}")
 
     embed.add_field(name="Details", value=" | ".join(details), inline=False)
 
@@ -666,19 +826,26 @@ def _build_beta_price_embed(ocr_result: dict, image_url: str = None,
 
     embed.set_footer(text="Beta — prices are estimates, not guarantees")
 
-    return embed
+    # Build view with raw data button
+    view = RawDataView(ocr_result)
+    return embed, view
 
 
-def _build_wfm_price_embed(result: dict) -> discord.Embed:
-    """Build embed for /price wfm — model price vs listed price."""
+def _build_wfm_price_embed(result: dict):
+    """Build embed for /price wfm — model price vs listed price.
+
+    Returns (embed, view) tuple.
+    """
     if "error" in result:
         return discord.Embed(
             title="Error",
             description=result["error"],
             color=0xFF4444,
-        )
+        ), None
 
     weapon = result.get("weapon", "?")
+    riven_name = result.get("riven_name", "")
+    auction_url = result.get("auction_url", "")
     pos_entries = result.get("pos_entries", [])
     neg_entry = result.get("neg_entry")
     listed_price = result.get("listed_price", 0)
@@ -692,7 +859,7 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
             title="Pricing Error",
             description=price_result["error"],
             color=0xFF4444,
-        )
+        ), None
 
     model_price = price_result["price"]
     low = price_result["confidence_low"]
@@ -711,29 +878,34 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
     else:
         color = 0x888888
 
-    embed = discord.Embed(
-        title=f"Riven: {weapon.replace('_', ' ').title()}",
-        color=color,
-    )
+    subtitle = f"{low:,.0f} – {high:,.0f} <:plat:1529110615828725760>"
 
-    # Model price
-    embed.add_field(
-        name="Model Estimate",
-        value=f"### {model_price:,.0f} <:plat:1529110615828725760>",
-        inline=True,
+    # Stat summary with grade letters + best variant detection
+    grade_info = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    grade_lookup = grade_info["grades"]
+    best_variant = grade_info.get("best_variant")
+    best_error = grade_info.get("best_error")
+
+    # Title: "Guandao Croni-acritor" with hyperlink to WFM auction
+    display_weapon = best_variant or weapon.replace("_", " ").title()
+    title = f"{display_weapon} {riven_name}".strip() if riven_name else display_weapon
+    embed = discord.Embed(
+        title=title,
+        url=auction_url or None,
+        description=f"### {model_price:,.0f} <:plat:1529110615828725760>\n{subtitle}",
+        color=color,
     )
 
     # Listed price
     if listed_price > 0:
+        gap_pct = (model_price / listed_price - 1) * 100
+        gap_str = f"{gap_pct:+.0f}%" if abs(gap_pct) >= 1 else "≈"
         embed.add_field(
-            name="Listed Price",
-            value=f"### {listed_price:,.0f} <:plat:1529110615828725760>\n"
+            name="Listed",
+            value=f"**{listed_price:,.0f}** <:plat:1529110615828725760>  ({gap_str})\n"
                   f"Seller: {seller_name}",
             inline=True,
         )
-
-    # Stat summary with grade letters
-    grade_lookup = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
     stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
 
     if stat_lines:
@@ -745,11 +917,17 @@ def _build_wfm_price_embed(result: dict) -> discord.Embed:
 
     # Details
     details = [f"Rolls: {rolls}", f"MR: {rank}", f"Via: {via}"]
+    if best_error is not None:
+        details.append(f"Err: {best_error:.1f}%")
+    if best_variant and best_variant != weapon.replace("_", " ").title():
+        details.append(f"Var: {best_variant}")
     embed.add_field(name="Details", value=" | ".join(details), inline=False)
 
     embed.set_footer(text="Model estimate only — ignores listed price")
 
-    return embed
+    # View with raw data button
+    view = WfmRawView(result)
+    return embed, view
 
 
 # ── Main Bot ──────────────────────────────────────────────────────────────────
@@ -878,8 +1056,9 @@ def main():
             await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
             return
 
-        embed = _build_beta_price_embed(result["ocr"], price_result=result["price"])
-        await interaction.followup.send(embed=embed)
+        embed, view = _build_beta_price_embed(result["ocr"], image_url=image.url,
+                                              price_result=result["price"])
+        await interaction.followup.send(embed=embed, view=view)
 
         # Log to database
         if result.get("price") and "error" not in result["price"]:
@@ -939,8 +1118,8 @@ def main():
             await interaction.followup.send(f"Error: {result['error']}", ephemeral=True)
             return
 
-        embed = _build_wfm_price_embed(result)
-        await interaction.followup.send(embed=embed)
+        embed, view = _build_wfm_price_embed(result)
+        await interaction.followup.send(embed=embed, view=view)
 
         # Log to database
         if result.get("price") and "error" not in result["price"]:
@@ -1056,9 +1235,10 @@ def main():
             return
 
         # Build the price embed
-        embed = _build_beta_price_embed(result["ocr"], image_attachment.url, result["price"])
+        embed, view = _build_beta_price_embed(result["ocr"], image_attachment.url,
+                                              price_result=result["price"])
 
-        await progress_msg.edit(content=None, embed=embed)
+        await progress_msg.edit(content=None, embed=embed, view=view)
 
         # Log to database
         if result.get("price") and "error" not in result["price"]:

@@ -345,11 +345,37 @@ class PricePredictor:
     def _encode_category(self, feature: str, value: str) -> int:
         """Encode a categorical value using the training-time mapping.
 
-        Unknown values get a new code beyond the training range, which
-        XGBoost handles by following the default (missing) direction."""
+        For weapon features, tries variant fallback before giving up:
+        strips Prime/Vandal/Wraith/Kuva/Tenet suffixes/prefixes and
+        falls back to the base weapon encoding, since most variants
+        don't have their own model code.
+        """
         mapping = self.category_mappings.get(feature, {})
         if value in mapping:
             return mapping[value]
+
+        if feature == "weapon":
+            # Try snake_case normalization
+            snake = value.strip().lower().replace(" ", "_").replace("-", "_")
+            if snake in mapping:
+                return mapping[snake]
+
+            # Strip variant suffixes (Prime, Vandal, Wraith)
+            for suffix in ("_prime", "_vandal", "_wraith"):
+                if snake.endswith(suffix):
+                    base = snake[:-len(suffix)]
+                    if base in mapping:
+                        return mapping[base]
+
+            # Strip variant prefixes (Kuva, Tenet, Coda)
+            for prefix in ("kuva_", "tenet_", "coda_"):
+                if snake.startswith(prefix):
+                    base = snake[len(prefix):]
+                    if base in mapping:
+                        return mapping[base]
+
+        # Unknown: use a stable code outside training range.
+        # XGBoost follows the default (missing) direction for unseen categories.
         return len(mapping) + hash(f"{feature}:{value}") % 10000
 
 

@@ -7,15 +7,19 @@ Returns structured data or flags for manual review.
 """
 
 import json
+import logging
 import math
 import re
 import io
-from difflib import get_close_matches
+from difflib import get_close_matches, SequenceMatcher
 from pathlib import Path
 from typing import Optional
+from dataclasses import dataclass
 
 import numpy as np
 from PIL import Image
+
+logger = logging.getLogger(__name__)
 
 PROJECT_DIR = Path(__file__).parent.parent
 DATA_DIR = PROJECT_DIR / "data"
@@ -34,80 +38,59 @@ _stat_weights = None  # loaded from stat_weights.json
 
 
 def _get_reader():
-    """Lazy-init OCR engine. Tries RapidOCR first, falls back to EasyOCR."""
+    """Lazy-init OCR engine. Uses ocr_engine module (PaddleOCR → RapidOCR → EasyOCR)."""
     global _engine, _reader
     if _reader is not None:
         return _reader, _engine
 
-    # Try RapidOCR first (ONNX-based, faster, no PyTorch)
-    try:
-        import os as _os
-        import sys as _sys
-        with open(_os.devnull, "w", encoding="utf-8") as _devnull:
-            _old = _sys.stdout
-            _sys.stdout = _devnull
-            try:
-                from rapidocr import RapidOCR
-                _reader = RapidOCR()
-                _engine = "rapidocr"
-            finally:
-                _sys.stdout = _old
-        if _reader is not None:
-            return _reader, _engine
-    except ImportError:
-        pass
+    from ocr_engine import build_reader
+    import logging as _logging
+    import os as _os
+    import sys as _sys
 
-    # Fall back to EasyOCR
-    try:
-        import os as _os
-        import sys as _sys
-        import easyocr
-        with open(_os.devnull, "w", encoding="utf-8") as _devnull:
-            _old = _sys.stdout
-            _sys.stdout = _devnull
-            try:
-                _reader = easyocr.Reader(["en"], gpu=False, verbose=False)
-                _engine = "easyocr"
-            finally:
-                _sys.stdout = _old
-        return _reader, _engine
-    except ImportError:
-        raise RuntimeError("No OCR engine available. Install rapidocr or easyocr.")
+    # Suppress engine init noise
+    with open(_os.devnull, "w", encoding="utf-8") as _devnull:
+        _old = _sys.stdout
+        _sys.stdout = _devnull
+        try:
+            _reader = build_reader()
+        finally:
+            _sys.stdout = _old
+
+    # Determine which engine we got
+    cls_name = type(_reader).__name__
+    if "Rapid" in cls_name:
+        _engine = "rapidocr"
+    elif "Paddle" in cls_name:
+        _engine = "paddleocr"
+    else:
+        _engine = "easyocr"
+    return _reader, _engine
 
 
 def _run_ocr(image_np: np.ndarray) -> list:
     """Run OCR on a preprocessed image. Returns list of (bbox, text, confidence) tuples."""
+    import tempfile
+    import cv2
+
     reader, engine = _get_reader()
 
-    if engine == "rapidocr":
-        # Suppress RapidOCR's own logging (warnings about empty detection
-        # are confusing to end users — we handle empty results gracefully)
-        import logging
-        rapid_logger = logging.getLogger("rapidocr")
-        old_level = rapid_logger.level
-        rapid_logger.setLevel(logging.ERROR)
+    # If the reader accepts image paths, write to temp file
+    if hasattr(reader, "readtext"):
+        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+            cv2.imwrite(str(tmp_path), cv2.cvtColor(image_np, cv2.COLOR_RGB2BGR))
         try:
-            result = reader(image_np)
+            return reader.readtext(str(tmp_path))
         finally:
-            rapid_logger.setLevel(old_level)
-        # RapidOCR returns RapidOCROutput with .boxes, .txts, .scores
-        if result.txts is None or len(result.txts) == 0:
-            return []
-        boxes = result.boxes if result.boxes is not None else []
-        txts = result.txts
-        scores = result.scores if result.scores is not None else [1.0] * len(txts)
-        # Convert boxes from [[x1,y1],[x2,y2],[x3,y3],[x4,y4]] to same format
-        ocr_results = []
-        for i, (box, text, score) in enumerate(zip(boxes, txts, scores)):
-            if not text or not text.strip():
-                continue
-            # RapidOCR box is (4,2) array; convert to list of 4 points
-            bbox = [[float(box[j][0]), float(box[j][1])] for j in range(4)]
-            ocr_results.append((bbox, text, float(score)))
-        return ocr_results
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
-    elif engine == "easyocr":
-        return reader.readtext(image_np)
+    # Fallback: try calling reader directly with numpy array (EasyOCR path)
+    if engine == "easyocr":
+        return _reader.readtext(image_np)
 
     return []
 
@@ -283,32 +266,785 @@ def _preprocess_image(image: Image.Image) -> np.ndarray:
 
 # ── Text parsing ──────────────────────────────────────────────────────────────
 
-# Regex for a stat line: optional sign + number + optional % + stat name
-# The % is optional because some stats use flat values (Range in meters,
-# Combo Duration in seconds, Initial Combo as integer, etc.)
-STAT_LINE_RE = re.compile(
-    r"([+\-])?\s*(\d+(?:[.,]\d+)?)\s*(%?)\s*(.+)",
+# OCR confusable normalization: digits that look like letters between letters
+def _normalize_ocr_confusables(text: str) -> str:
+    """Replace digits 0/5/8 with o/s/b when surrounded by letters."""
+    normalized = (text or "").lower()
+    substitutions = {"0": "o", "5": "s", "8": "b"}
+    for source, target in substitutions.items():
+        normalized = re.sub(
+            rf"(?<=[a-z]){re.escape(source)}+(?=[a-z])",
+            lambda match: target * len(match.group(0)),
+            normalized,
+        )
+    return normalized
+
+
+def normalize_stat_text(text: str) -> str:
+    """Normalize dashes, parentheses, and decimal commas in OCR text."""
+    normalized = (
+        text.replace("~", "-")
+        .replace("–", "-")
+        .replace("−", "-")
+        .replace("（", "(")
+        .replace("）", ")")
+    )
+    normalized = re.sub(r"(?<=\d),(?=\d)", ".", normalized)
+    normalized = re.sub(r"(?<=\d)\s+(?=[\d.,])", "", normalized)
+    normalized = re.sub(r"(?<=[\d.,])\s+(?=\d)", "", normalized)
+    # OCR confuses 0 with O: "O.63" → "0.63", "o.5" → "0.5"
+    normalized = re.sub(r"\b[Oo](?=\.\d)", "0", normalized)
+    # Also fix missing x-prefix: "0.63" at start of line → "x0.63"
+    normalized = re.sub(r"^(\d+\.?\d*)\s+(Damage\s+(to|vs))", r"x\1 \2", normalized, flags=re.IGNORECASE)
+    return normalized.strip()
+
+
+def _starts_with_stat_value(text: str) -> bool:
+    """Check if text starts with a stat value token (sign, number, x-prefix).
+
+    Also catches OCR O/0 confusion: "O.63" starts with letter-O but is
+    actually the number 0.63 (or faction multiplier x0.63 with x dropped).
+    """
+    return bool(re.match(
+        r"^\s*[+-]?\s*(?:x\s*)?[Oo\d]",
+        text or "", flags=re.IGNORECASE,
+    )) and not bool(re.match(r"^\s*[Oo][A-Za-z]{2,}", text or ""))
+
+
+# Regex for a stat value token: optional sign + optional x-prefix + number + optional unit
+STAT_VALUE_TOKEN_RE = re.compile(
+    r"(?P<sign>[+-])?\s*(?P<prefix>x)?\s*(?P<number>\d+(?:\.\d+)?)\s*(?P<unit>%|m|s|x)?",
     re.IGNORECASE,
 )
 
-# Space-as-decimal: OCR sometimes reads "17 6%" instead of "17.6%"
-SPACE_DECIMAL_RE = re.compile(
-    r"([+\-])?\s*(\d+)\s+(\d+)\s*(%?)\s*(.+)",
+# Regex for a stat line: optional sign + optional x-prefix + number + optional unit + name
+STAT_LINE_RE = re.compile(
+    r"(?P<sign>[+-])?\s*(?P<prefix>x)?\s*(?P<number>\d+(?:\.\d+)?)\s*(?P<unit>%|m|s|x)?\s*(?P<name>.*)",
     re.IGNORECASE,
 )
+
+
+def prefer_last_leading_stat_value(text: str) -> str:
+    """When OCR concatenates multiple stat values, keep only the last leading one."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return stripped
+
+    matches = []
+    position = 0
+    while position < len(stripped):
+        match = STAT_VALUE_TOKEN_RE.match(stripped, position)
+        if not match:
+            break
+        token = stripped[position : match.end()]
+        if not re.search(r"\d", token):
+            break
+        matches.append(match)
+        position = match.end()
+        while position < len(stripped) and stripped[position].isspace():
+            position += 1
+        next_char = stripped[position : position + 1]
+        if next_char and next_char not in "+-xX0123456789":
+            break
+
+    if len(matches) < 2:
+        return stripped
+
+    last = matches[-1]
+    prefix = (last.group("prefix") or "").strip()
+    unit = (last.group("unit") or "").strip()
+    previous_was_multiplier = any(
+        (match.group("prefix") or "").lower() == "x"
+        or (match.group("unit") or "").lower() == "x"
+        for match in matches[:-1]
+    )
+    if not prefix and not unit and previous_was_multiplier:
+        start_text = stripped[last.start() : last.end()]
+        return f"x{start_text}{stripped[position:]}".strip()
+    if not prefix and unit.lower() == "x":
+        start_text = stripped[last.start() : last.end()]
+        start_text = f"x{start_text[:-1]}"
+        return f"{start_text}{stripped[position:]}".strip()
+    return f"{stripped[last.start():last.end()]}{stripped[position:]}".strip()
+
+
+def merge_wrapped_stat_lines(texts: list) -> list:
+    """Merge OCR text lines where a stat name was split across multiple boxes."""
+    merged = []
+    i = 0
+    while i < len(texts):
+        line = normalize_stat_text(texts[i])
+        if not line:
+            i += 1
+            continue
+
+        stat_match = STAT_LINE_RE.match(line)
+        if stat_match and (
+            stat_match.group("sign")
+            or stat_match.group("prefix")
+            or stat_match.group("unit")
+        ):
+            j = i + 1
+            merged_count = 0
+            while j < len(texts) and merged_count < 1:
+                next_line = normalize_stat_text(texts[j])
+                if not next_line:
+                    j += 1
+                    continue
+                if MR_RE.search(next_line) or "REMAINING" in next_line.upper():
+                    break
+                if _starts_with_stat_value(next_line):
+                    break
+                # Only merge if the continuation line looks like a real
+                # stat-name fragment: ≥ 2 alphabetical characters.
+                # Single chars ("F", "@") and digits-only are OCR noise.
+                if len(re.sub(r"[^A-Za-z]", "", next_line)) < 2:
+                    break
+                line = f"{line} {next_line}"
+                merged_count += 1
+                j += 1
+            merged.append(line)
+            i = j
+            continue
+
+        merged.append(line)
+        i += 1
+
+    return merged
+
+
+MR_LINE_RE = re.compile(r"\bMR\s*\d+", re.IGNORECASE)
+RANK_POLARITY_LINE_RE = re.compile(r"^\s*\d{1,2}\s*[A-Za-z]\s*$")
+
+# ── Stat extraction (from run_ocr.py) ────────────────────────────────────────────
+
+@dataclass
+class RawStatLine:
+    value: float
+    unit: str
+    raw_name: str
+    raw_text: str
+    negative_slot: bool | None = None
+
+INVERTED_SIGN_STATS = {"Recoil"}
+
+VARIANT_PREFIXES = {
+    "kuva", "tenet", "coda", "prisma", "dex",
+    "telos", "vaykor", "sancti", "synoid", "rakta",
+    "secura", "mara", "mk1", "mk-1",
+}
+
+VARIANT_SUFFIXES = {"prime", "vandal", "wraith", "prisma", "dex"}
+
+
+def extract_raw_stats(texts):
+    """Extract RawStatLine entries from merged OCR text lines (run_ocr.py logic)."""
+    raw_stats = []
+    stat_line_indices = []
+    for idx, text in enumerate(texts):
+        if MR_LINE_RE.search(text) or "REMAINING" in text.upper():
+            continue
+        if RANK_POLARITY_LINE_RE.fullmatch(text.strip()):
+            continue
+        if not re.search(r"\d", text):
+            continue
+        parsed_text = prefer_last_leading_stat_value(normalize_stat_text(text))
+        match = STAT_LINE_RE.match(parsed_text)
+        if not match:
+            continue
+
+        name = re.sub(r"^[^A-Za-z]+", "", match.group("name") or "").strip()
+        name = re.sub(r"\s+", " ", name)
+        if not re.search(r"[A-Za-z]", name):
+            continue
+
+        sign = -1 if match.group("sign") == "-" else 1
+        value = float(match.group("number"))
+        unit = match.group("unit") or ""
+        prefix_x = match.group("prefix")
+        has_prefix_x = prefix_x is not None and prefix_x.lower() == "x"
+
+        if unit.lower() == "x" or has_prefix_x:
+            value = round((value - 1.0) * 100, 1)
+            unit = "%"
+            sign = 1
+
+        value *= sign
+        raw_stats.append(RawStatLine(value=value, unit=unit, raw_name=name, raw_text=parsed_text))
+        stat_line_indices.append(idx)
+    return raw_stats, stat_line_indices
+
+
+def generate_sign_scenarios(raw_stats):
+    """Enumerate all sign interpretations for ambiguous stat sets (run_ocr.py logic)."""
+    def is_likely_inverted(stat):
+        raw_name_lower = stat.raw_name.lower()
+        for inverted_name in INVERTED_SIGN_STATS:
+            if inverted_name.lower() in raw_name_lower or raw_name_lower in inverted_name.lower():
+                return True
+        return False
+
+    def clone_with_value(stat, value, negative_slot=None):
+        return RawStatLine(
+            value=value, unit=stat.unit, raw_name=stat.raw_name,
+            raw_text=stat.raw_text,
+            negative_slot=negative_slot if negative_slot is not None else stat.negative_slot,
+        )
+
+    def preferred_value(stat, negative=False):
+        if is_likely_inverted(stat):
+            return stat.value
+        return -abs(stat.value) if negative else abs(stat.value)
+
+    def has_explicit_negative(stat):
+        return stat.value < 0 and not is_likely_inverted(stat)
+
+    stats = list(raw_stats)
+    n = len(stats)
+    scenarios = []
+
+    if n >= 4:
+        scenario = []
+        for idx, stat in enumerate(stats):
+            if idx == n - 1:
+                scenario.append(clone_with_value(stat, preferred_value(stat, negative=True), negative_slot=True))
+            else:
+                scenario.append(clone_with_value(stat, preferred_value(stat), negative_slot=False))
+        scenarios.append(scenario)
+        return scenarios
+
+    if n == 3:
+        if any(has_explicit_negative(stat) for stat in stats):
+            scenarios.append([clone_with_value(stat, stat.value, negative_slot=stat.value < 0) for stat in stats])
+            return scenarios
+        scenarios.append([clone_with_value(stat, preferred_value(stat), negative_slot=False) for stat in stats])
+        scenario = []
+        for idx, stat in enumerate(stats):
+            if idx == n - 1:
+                scenario.append(clone_with_value(stat, preferred_value(stat, negative=True), negative_slot=True))
+            else:
+                scenario.append(clone_with_value(stat, preferred_value(stat), negative_slot=False))
+        scenarios.append(scenario)
+        return scenarios
+
+    scenarios.append([clone_with_value(stat, preferred_value(stat), negative_slot=False) for stat in stats])
+    return scenarios
+
+
+def detect_mod_rank(texts, weapon_name, default_rank=8):
+    """Detect mod rank from digits 10-18 near weapon name line (run_ocr.py logic)."""
+    def extract_mod_rank(text):
+        for digits in re.findall(r"\d+", text):
+            if len(digits) <= 2:
+                value = int(digits)
+                if 10 <= value <= 18:
+                    return value - 10
+                continue
+            for start in range(len(digits) - 2, -1, -1):
+                value = int(digits[start:start + 2])
+                if 10 <= value <= 18:
+                    return value - 10
+        return None
+
+    weapon_norm = _normalize_ocr_confusables(weapon_name)
+    weapon_norm = re.sub(r"[^a-z0-9]+", "", weapon_norm)
+    best_index = None
+    best_score = 0.0
+
+    for idx, text in enumerate(texts):
+        stripped = text.strip()
+        if not stripped:
+            continue
+        if MR_LINE_RE.search(stripped):
+            continue
+        text_norm = _normalize_ocr_confusables(stripped)
+        text_norm = re.sub(r"[^a-z0-9]+", "", text_norm)
+        score_full = SequenceMatcher(None, weapon_norm, text_norm).ratio()
+        leading_token = re.split(r"[^A-Za-z0-9]+", stripped)[0]
+        token_norm = _normalize_ocr_confusables(leading_token)
+        token_norm = re.sub(r"[^a-z0-9]+", "", token_norm)
+        score_token = SequenceMatcher(None, weapon_norm, token_norm).ratio() if leading_token else 0.0
+        score = max(score_full, score_token)
+        if score > best_score:
+            best_score = score
+            best_index = idx
+
+    if best_index is None or best_score < 0.4:
+        return default_rank
+
+    same_line_rank = extract_mod_rank(texts[best_index])
+    if same_line_rank is not None:
+        return same_line_rank
+
+    for prev_idx in range(best_index - 1, -1, -1):
+        candidate = texts[prev_idx].strip()
+        if not candidate:
+            continue
+        if MR_LINE_RE.search(candidate):
+            break
+        rank = extract_mod_rank(candidate)
+        if rank is not None:
+            return rank
+        break
+
+    return default_rank
+
+
+def get_weapon_line_above_stats(texts, stat_line_indices):
+    """Find the weapon name line(s) immediately above the stat lines."""
+    if not stat_line_indices:
+        return None
+    first_stat_idx = min(stat_line_indices)
+    weapon_lines = []
+    for idx in range(first_stat_idx - 1, -1, -1):
+        if len(weapon_lines) >= 2:
+            break
+        line = texts[idx].strip()
+        if not line:
+            continue
+        if MR_LINE_RE.search(line):
+            continue
+        if re.match(r"^[+-]?\d", line):
+            continue
+        weapon_lines.append(line)
+    if not weapon_lines:
+        return None
+    return " ".join(reversed(weapon_lines))
+
+
+# ── Enhanced weapon detection (from run_ocr.py) ──────────────────────────────────
+
+def _find_token_subsequence(haystack, needle):
+    if not needle or len(needle) > len(haystack):
+        return None
+    limit = len(haystack) - len(needle) + 1
+    for idx in range(limit):
+        if list(haystack[idx:idx + len(needle)]) == list(needle):
+            return idx
+    return None
+
+
+def tokenize_words(text):
+    text_norm = _normalize_ocr_confusables(text)
+    return [token for token in re.findall(r"[A-Za-z0-9]+", text_norm) if token]
+
+
+def _normalize_for_match(text):
+    return re.sub(r"[^a-z0-9]+", "", _normalize_ocr_confusables(text))
+
+
+def find_variants(base_weapon, dispositions, required_token=None):
+    """Expand a base weapon name into all known variants (Kuva, Tenet, Prime, etc.)."""
+    def variant_base_candidates(weapon_name):
+        candidates = [weapon_name]
+        lower_name = weapon_name.lower()
+        for suffix in VARIANT_SUFFIXES:
+            suffix_token = f" {suffix}"
+            if lower_name.endswith(suffix_token):
+                candidates.append(weapon_name[:-len(suffix_token)])
+        for prefix in VARIANT_PREFIXES:
+            prefix_token = f"{prefix} "
+            alt_prefix = f"{prefix}-"
+            if lower_name.startswith(prefix_token):
+                candidates.append(weapon_name[len(prefix_token):])
+            elif lower_name.startswith(alt_prefix):
+                candidates.append(weapon_name[len(alt_prefix):])
+        seen = set()
+        unique = []
+        for c in candidates:
+            s = c.strip()
+            if s and s not in seen:
+                unique.append(s)
+                seen.add(s)
+        return unique
+
+    base_candidates = variant_base_candidates(base_weapon)
+    base_norms = [_normalize_for_match(c) for c in base_candidates]
+    if required_token is None:
+        base_tokens = tokenize_words(base_weapon)
+        required_token = base_tokens[0] if base_tokens else None
+    required_token_norm = required_token.lower() if required_token else None
+    variants = []
+    for name, dispo in dispositions.items():
+        name_norm = _normalize_for_match(name)
+        if any(bn in name_norm or name_norm in bn for bn in base_norms):
+            if required_token_norm:
+                variant_tokens = tokenize_words(name)
+                if required_token_norm not in variant_tokens:
+                    continue
+            variants.append((name, dispo))
+    if not variants and base_weapon in dispositions:
+        if not required_token_norm or required_token_norm in tokenize_words(base_weapon):
+            variants.append((base_weapon, dispositions[base_weapon]))
+    seen = set()
+    unique = []
+    for name, dispo in variants:
+        if name not in seen:
+            unique.append((name, dispo))
+            seen.add(name)
+    return unique
+
+
+def find_explicit_weapon_mentions(texts, weapon_names, max_candidates=5):
+    """Find weapons mentioned as explicit substrings or token sequences in OCR text."""
+    scored = {}
+
+    for text in texts:
+        stripped = text.strip()
+        if not stripped or not re.search(r"[A-Za-z]", stripped):
+            continue
+        if MR_LINE_RE.search(stripped) or RANK_POLARITY_LINE_RE.fullmatch(stripped):
+            continue
+        if re.match(r"^[+-]?\s*\d", stripped):
+            continue
+
+        line_tokens = tokenize_words(stripped)
+        if not line_tokens:
+            continue
+        normalized_line = _normalize_for_match(stripped)
+
+        # Substring matches
+        substring_matches = []
+        for wname in weapon_names:
+            wnorm = _normalize_for_match(wname)
+            if not wnorm:
+                continue
+            match_index = normalized_line.find(wnorm)
+            if match_index >= 0:
+                substring_matches.append((match_index, len(wnorm), wname))
+
+        if substring_matches:
+            substring_matches.sort(key=lambda item: (item[0], -item[1], item[2]))
+            best_pos = substring_matches[0][0]
+            best_len = max(length for pos, length, _n in substring_matches if pos == best_pos)
+            for match_idx, _len, wname in substring_matches:
+                if match_idx != best_pos or _len != best_len:
+                    continue
+                base_score = 3.0
+                if match_idx == 0:
+                    base_score += 1.0
+                base_score += len(tokenize_words(wname)) * 0.1
+                base_score += SequenceMatcher(
+                    None,
+                    normalized_line[match_idx:match_idx + len(_normalize_for_match(wname))],
+                    _normalize_for_match(wname),
+                ).ratio()
+                weapon_key = _find_weapon_in_dispo(wname)
+                if weapon_key:
+                    existing = scored.get(weapon_key)
+                    if existing is None or base_score > existing[1]:
+                        scored[weapon_key] = (1.0, base_score)
+
+        # Token subsequence matches
+        for wname in weapon_names:
+            w_tokens = tokenize_words(wname)
+            match_idx = _find_token_subsequence(line_tokens, w_tokens)
+            if match_idx is None:
+                continue
+            base_score = SequenceMatcher(None, normalized_line, _normalize_for_match(wname)).ratio()
+            base_score += 1.0 if match_idx == 0 else 0.0
+            base_score += len(w_tokens) * 0.1
+            weapon_key = _find_weapon_in_dispo(wname)
+            if weapon_key:
+                existing = scored.get(weapon_key)
+                if existing is None or base_score > existing[1]:
+                    scored[weapon_key] = (1.0, base_score)
+
+    sorted_candidates = sorted(scored.items(), key=lambda item: (-item[1][1], item[0]))
+    return [(name, payload[0]) for name, payload in sorted_candidates[:max_candidates]]
+
+
+def _find_weapon_in_dispo(weapon_name):
+    """Find a weapon name in the dispositions dict, trying fuzzy matching."""
+    dispositions = _get_dispositions()
+    wnorm = _normalize_for_match(weapon_name)
+    if wnorm in _dispo_norm_map:
+        return _dispo_norm_map[wnorm]
+    best = None
+    best_score = 0.0
+    for name in dispositions:
+        score = SequenceMatcher(None, wnorm, _normalize_for_match(name)).ratio()
+        if score > best_score and score >= 0.75:
+            best_score = score
+            best = name
+    return best
+
+
+def variants_from_weapon_line(weapon_line, max_candidates=5):
+    """Parse weapon name from the line above stats, expand to variant candidates."""
+    dispositions = _get_dispositions()
+    tokens = tokenize_words(weapon_line)
+    if not tokens:
+        return []
+    normalized_line = _normalize_for_match(weapon_line)
+
+    def pick_best(candidates):
+        if not candidates:
+            return None
+        best_name = None
+        best_score = 0.0
+        for name in candidates:
+            score = SequenceMatcher(None, normalized_line, _normalize_for_match(name)).ratio()
+            if score > best_score:
+                best_score = score
+                best_name = name
+        return best_name
+
+    first_word = tokens[0]
+    base_candidate = None
+
+    # Longest prefix match
+    prefix_matches = []
+    for name in dispositions:
+        name_norm = _normalize_for_match(name)
+        if name_norm and normalized_line.startswith(name_norm):
+            prefix_matches.append((len(name_norm), name))
+    if prefix_matches:
+        longest = max(length for length, _n in prefix_matches)
+        base_candidate = pick_best([name for length, name in prefix_matches if length == longest])
+
+    if base_candidate is None:
+        first_word_matches = [name for name in dispositions if first_word in tokenize_words(name)]
+        base_candidate = pick_best(first_word_matches)
+
+    if base_candidate is None and len(tokens) >= 2:
+        first_two = tokens[:2]
+        two_word_matches = []
+        for name in dispositions:
+            name_tokens = tokenize_words(name)
+            if len(name_tokens) >= 2 and name_tokens[:2] == first_two:
+                two_word_matches.append(name)
+        base_candidate = pick_best(two_word_matches)
+
+    if base_candidate is None:
+        base_candidate, _ = best_fuzzy_match(weapon_line, list(dispositions.keys()))
+
+    if base_candidate is None:
+        return []
+
+    base_tokens = tokenize_words(base_candidate)
+    base_word = base_tokens[0] if base_tokens else first_word
+    variants = find_variants(base_candidate, dispositions, required_token=base_word)
+    filtered = []
+    for name, dispo in variants:
+        score = SequenceMatcher(None, normalized_line, _normalize_for_match(name)).ratio()
+        filtered.append((name, dispo, score))
+    filtered.sort(key=lambda item: -item[2])
+    return [(name, dispo) for name, dispo, _score in filtered[:max_candidates]]
+
+
+def find_weapon_candidates(texts, stat_line_indices=(), max_candidates=5):
+    """Fallback: fuzzy-match every OCR line against weapon names, ranked by stat proximity."""
+    dispositions = _get_dispositions()
+    scores = {}
+    closest_stat_distance = {}
+    sorted_stat_indices = sorted(stat_line_indices)
+
+    def _min_distance(idx):
+        if not sorted_stat_indices:
+            return None
+        return min(abs(idx - si) for si in sorted_stat_indices)
+
+    for idx, text in enumerate(texts):
+        stripped = text.strip()
+        if not re.search(r"[A-Za-z]", stripped):
+            continue
+        if MR_LINE_RE.search(stripped):
+            continue
+        if re.match(r"^[+-]?\d", stripped):
+            continue
+        leading_token = re.split(r"[^A-Za-z0-9]+", stripped)[0]
+        for candidate_text in {stripped, leading_token}:
+            if not candidate_text:
+                continue
+            candidate, score = best_fuzzy_match(candidate_text, list(dispositions.keys()))
+            if not candidate:
+                continue
+            scores[candidate] = max(scores.get(candidate, 0.0), score)
+            distance = _min_distance(idx)
+            if distance is not None:
+                existing = closest_stat_distance.get(candidate)
+                if existing is None or distance < existing:
+                    closest_stat_distance[candidate] = distance
+
+    sorted_candidates = sorted(
+        scores.items(),
+        key=lambda item: (-item[1], closest_stat_distance.get(item[0], float("inf"))),
+    )
+    return sorted_candidates[:max_candidates]
+
+
+def best_fuzzy_match(query, choices):
+    """Best SequenceMatcher match from a list of choices."""
+    normalized_query = _normalize_for_match(query)
+    best_name = None
+    best_score = 0.0
+    for choice in choices:
+        score = SequenceMatcher(None, normalized_query, _normalize_for_match(choice)).ratio()
+        if score > best_score:
+            best_score = score
+            best_name = choice
+    return best_name, best_score
+
+
+# ── Enhanced stat name matching ───────────────────────────────────────────────────
+
+def match_stats_to_category(raw_stats, weapon_type):
+    """Match raw stat names to canonical API names, weapon-type-aware (run_ocr.py logic).
+
+    For ambiguous stats like "Damage", disambiguates based on weapon type:
+    - melee: "Damage" -> "base_damage_/_melee_damage"
+    - gun: "Damage" -> "damage"
+    """
+    results = []
+    for stat in raw_stats:
+        api_name = _resolve_stat_name(stat.raw_name)
+        # Weapon-type disambiguation for generic stat names
+        if api_name and weapon_type:
+            api_name = _disambiguate_stat(api_name, weapon_type)
+        results.append(api_name)
+    return results
+
+
+def _disambiguate_stat(api_name, weapon_type):
+    """Disambiguate generic stat names based on weapon type."""
+    is_melee = (weapon_type == "melee")
+    # "damage" (generic) -> melee_damage for melee, damage for guns
+    if api_name == "damage" and is_melee:
+        return "base_damage_/_melee_damage"
+    # "Melee Damage" is always melee
+    if api_name == "base_damage_/_melee_damage" and not is_melee:
+        return "damage"
+    return api_name
+
+
+# ── Disposition helpers ──────────────────────────────────────────────────────────
+
+_dispositions_cache = None
+_dispo_norm_map = None
+
+
+def _get_dispositions():
+    """Load dispositions, preferring live data with fallback to static dispo.json."""
+    global _dispositions_cache, _dispo_norm_map
+    if _dispositions_cache is None:
+        result = _load_live_dispositions()
+        if result is None:
+            result = _load_static_dispositions()
+        _dispositions_cache = result
+        _dispo_norm_map = {_normalize_for_match(k): k for k in result}
+    return _dispositions_cache
+
+
+def _load_live_dispositions():
+    """Try loading live dispositions from ExportWeapons.json.
+
+    Returns a {name: float} dict on success, or None if fetching fails
+    and no cached live data exists.
+    """
+    try:
+        try:
+            from dispo_fetcher import get_live_dispositions
+        except ModuleNotFoundError:
+            from src.dispo_fetcher import get_live_dispositions
+        result = get_live_dispositions()
+        logger.info("Using live disposition data (%d entries)", len(result))
+        return result
+    except Exception:
+        logger.warning(
+            "Live disposition fetch failed, falling back to static dispo.json",
+            exc_info=True,
+        )
+        return None
+
+
+def _load_static_dispositions():
+    """Load dispositions from static dispo.json, flattening variant entries."""
+    with open(DATA_DIR / "dispo.json", "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    result = {}
+    for weapon_name, data in raw.items():
+        result[weapon_name] = float(data.get("disposition", 1.0))
+        variants = data.get("variants", {})
+        for vname, vdata in variants.items():
+            if isinstance(vdata, dict):
+                dispo_str = vdata.get("disposition", "1.0")
+            else:
+                dispo_str = str(vdata)
+            result[vname] = float(dispo_str)
+    return result
+
+
+# ── Three-tier weapon detection (replaces _find_weapon_name) ──────────────────────
+
+def _find_weapon_name(text_blocks):
+    """Find weapon name using three-tier detection (run_ocr.py logic).
+
+    Tier 1: Explicit substring/token-sequence matches in OCR text.
+    Tier 2: Parse weapon line immediately above stats, expand variants.
+    Tier 3: Fuzzy fallback across all lines, scored by proximity to stats.
+
+    text_blocks is a list of dicts with 'text' and 'y' keys (from _parse_ocr_text).
+    Returns (weapon_name, match_quality) where match_quality is 'exact', 'fuzzy', or None.
+    """
+    texts = [b["text"] for b in text_blocks]
+
+    # Collect stat line indices for proximity scoring
+    stat_line_indices = []
+    for idx, text in enumerate(texts):
+        parsed = prefer_last_leading_stat_value(normalize_stat_text(text))
+        if STAT_LINE_RE.match(parsed):
+            stat_line_indices.append(idx)
+
+    # Tier 1: Explicit weapon mentions (substring + token subsequence)
+    dispositions = _get_dispositions()
+    explicit = find_explicit_weapon_mentions(texts, list(dispositions.keys()), max_candidates=3)
+    if explicit:
+        weapon_name = explicit[0][0]
+        return (weapon_name, "exact")
+
+    # Tier 2: Parse weapon from line above stats, expand variants
+    weapon_line = get_weapon_line_above_stats(texts, stat_line_indices)
+    if weapon_line:
+        variants = variants_from_weapon_line(weapon_line, max_candidates=3)
+        if variants:
+            return (variants[0][0], "exact")
+
+    # Tier 3: Fuzzy fallback
+    fuzzy_candidates = find_weapon_candidates(texts, stat_line_indices, max_candidates=3)
+    if fuzzy_candidates:
+        weapon_name = fuzzy_candidates[0][0]
+        return (weapon_name, "fuzzy")
+
+    # Last resort: try the old fuzzy matching against all weapon names
+    weapon_names = _get_weapon_names()
+    for text in texts:
+        stripped = text.strip()
+        if not stripped or len(stripped) < 3:
+            continue
+        if MR_LINE_RE.search(stripped) or re.match(r"^[+-]?\d", stripped):
+            continue
+        # Try exact match
+        if stripped in weapon_names:
+            return (stripped, "exact")
+        # Try space/punctuation-stripped
+        text_stripped = re.sub(r'[\s\-_.,;:()\[\]{}]+', '', stripped)
+        for wname in weapon_names:
+            if re.sub(r'[\s\-_.,;:()\[\]{}]+', '', wname) == text_stripped:
+                return (wname, "exact")
+        # Try fuzzy
+        matches = get_close_matches(stripped, weapon_names, n=1, cutoff=0.8)
+        if matches:
+            return (matches[0], "fuzzy")
+
+    return (None, None)
+
+
 
 # Faction damage multiplier: "x0.58 Damage to Infested" or "×0.58 Damage to Infested"
 # The multiplier means (1.0 - value) * 100% penalty, e.g. 0.58x → -42%
 FACTION_DAMAGE_RE = re.compile(
     r"[x×]\s*(\d+[.,]\d+)\s*(.+)",
-    re.IGNORECASE,
-)
-
-# No-sign stat: OCR sometimes drops the leading +/- entirely
-# e.g. "43.2.PunchThrough" (should be "+3.2 Punch Through")
-# e.g. "1071%λImpact" when it should be "-107.1% Impact"
-NOSIGN_STAT_RE = re.compile(
-    r"(\d+(?:[.,]\d+)?)\s*(%?)\s*(.+)",
     re.IGNORECASE,
 )
 
@@ -359,6 +1095,9 @@ STAT_NAME_ALIASES = {
     "finisher damage": "finisher_damage",
     "slide crit": "critical_chance_on_slide_attack",
     "slide critical": "critical_chance_on_slide_attack",
+    "critical chance on slide attack": "critical_chance_on_slide_attack",
+    "critical chance for slide attack": "critical_chance_on_slide_attack",
+    "critical chance on slide": "critical_chance_on_slide_attack",
     "initial combo": "initial_combo",
     "combo duration": "combo_duration",
     "heavy attack": "heavy_attack_efficiency",
@@ -412,10 +1151,21 @@ def _resolve_stat_name(ocr_name: str) -> Optional[str]:
             if re.sub(r'[\s\-,.;:()\[\]{}]+', '', abbr) == cleaned_no_spaces:
                 return canonical
 
-    # Fuzzy: check if any known display name is a substring
+    # Fuzzy: check if any known display name is a substring.
+    # Prefer the LONGEST matching display name — "critical chance for slide
+    # attack" should match "critical chance on slide attack" (slide CC), not
+    # "critical chance" (generic CC with completely different meaning).
+    best_display = None
+    best_canonical = None
+    best_len = 0
     for display, canonical in STAT_NAME_ALIASES.items():
         if len(display) >= 4 and (display in cleaned or cleaned in display):
-            return canonical
+            if len(display) > best_len:
+                best_len = len(display)
+                best_display = display
+                best_canonical = canonical
+    if best_canonical:
+        return best_canonical
 
     # ── Typo-tolerant fuzzy matching (final fallback) ──
     # OCR misreads like "puncturo" vs "puncture" (7/8 chars match).
@@ -443,6 +1193,13 @@ def _resolve_stat_name(ocr_name: str) -> Optional[str]:
 
     if len(cleaned) >= 4:
         matches = get_close_matches(cleaned, _all_stat_candidates, n=1, cutoff=0.80)
+        # If the full string doesn't match, try stripping one leading char.
+        # OCR sometimes reads "I" as "Al" (Impact → Almpact) or adds a
+        # spurious leading character the engine confused for part of the word.
+        if not matches:
+            stripped = cleaned[1:]
+            if len(stripped) >= 4:
+                matches = get_close_matches(stripped, _all_stat_candidates, n=1, cutoff=0.80)
         if matches:
             matched = matches[0]
             # Resolve the matched display text to its canonical name.
@@ -471,91 +1228,45 @@ def _resolve_stat_name(ocr_name: str) -> Optional[str]:
     return None
 
 
-def _find_weapon_name(text_blocks: list) -> tuple:
-    """Find the weapon name among OCR text blocks using fuzzy matching.
+def _pick_best_scenario(scenarios, merged_texts):
+    """Pick the best sign scenario by stat name resolution quality.
 
-    Riven mod names follow the pattern "WEAPON PREFIX-SUFFIX" (e.g. "TORID VEXI-CRONIDRA").
-    We try the full text first, then the first word (which should be the weapon).
-
-    Returns (weapon_name, match_quality) where match_quality is:
-      'exact' — exact match
-      'fuzzy' — close match above cutoff
-      None — no match
+    Scores each scenario on:
+      - How many stat names resolve to known API names
+      - Whether the negative count matches expectations
+      - Match confidence via SequenceMatcher
     """
-    weapon_names = _get_weapon_names()
+    if not scenarios:
+        return None
 
-    # Collect text lines, ordered by y-position (top to bottom)
-    candidates = []
-    for block in text_blocks:
-        text = block["text"].strip().lower()
-        if not text or len(text) < 2:
-            continue
-        candidates.append(text)
+    best_scenario = None
+    best_score = -999.0
 
-    # Filter out lines that look like stats, rolls, or UI junk
-    def _looks_like_ui(text: str) -> bool:
-        if re.search(r"[+\-]?\d+[.,]?\d*\s*%", text):
-            return True
-        if re.search(r"roll|mastery|mr\s*\d|polarity", text):
-            return True
-        return False
+    for scenario in scenarios:
+        score = 0.0
+        for stat in scenario:
+            api_name = _resolve_stat_name(stat.raw_name)
+            if api_name:
+                # Resolved: bonus proportional to match quality
+                score += 2.0 + SequenceMatcher(
+                    None, stat.raw_name.lower(), api_name.lower()
+                ).ratio()
+            else:
+                # Unresolved: minor penalty
+                score -= 0.5
 
-    clean_candidates = [c for c in candidates if not _looks_like_ui(c)]
+        # Prefer scenarios with proper negative count
+        negative_count = sum(1 for s in scenario if s.negative_slot)
+        if negative_count == 1:
+            score += 1.5
+        elif negative_count > 1:
+            score -= 5.0  # multiple negatives is invalid for a riven
 
-    # Also try individual words from multi-word candidates
-    expanded = []  # (text, source_full_text)
-    for c in clean_candidates:
-        expanded.append((c, c))
-        parts = re.split(r"[\s\-]+", c)
-        if len(parts) > 1:
-            for part in parts:
-                part = part.strip()
-                if len(part) >= 3 and part not in [e[0] for e in expanded]:
-                    expanded.append((part, c))
+        if score > best_score:
+            best_score = score
+            best_scenario = scenario
 
-    # Try exact match first
-    for text, source in expanded:
-        if text in weapon_names:
-            # Exact match is exact — don't penalize correct extraction
-            # from a longer riven name like "Torid Vexi-cronidra"
-            return (text, "exact")
-
-    # Try space/punctuation-stripped match — OCR often fuses words
-    # ("ArcaTitron" → "arca_titron", "DualToxocyst" → "dual_toxocyst")
-    stripped_map = {}  # {stripped: original}
-    for wname in weapon_names:
-        stripped = re.sub(r'[\s\-_.,;:()\[\]{}]+', '', wname)
-        if stripped not in stripped_map:
-            stripped_map[stripped] = wname
-    for text, source in expanded:
-        if len(text) < 3:
-            continue
-        text_stripped = re.sub(r'[\s\-_.,;:()\[\]{}]+', '', text)
-        if text_stripped in stripped_map:
-            return (stripped_map[text_stripped], "exact")
-        # Prefix match: OCR fuses weapon name with suffix
-        # ("DualToxocystAcri-" → weapon = "dual_toxocyst")
-        for stripped_wname, original_wname in stripped_map.items():
-            if len(stripped_wname) >= 4 and text_stripped.startswith(stripped_wname):
-                return (original_wname, "exact")
-
-    # Try fuzzy match with stricter cutoff
-    for text, source in expanded:
-        if len(text) < 3:
-            continue
-        matches = get_close_matches(text, weapon_names, n=1, cutoff=0.8)
-        if matches:
-            return (matches[0], "fuzzy")
-
-    # Try substring match as last resort
-    for text, source in expanded:
-        if len(text) < 4:
-            continue
-        for wname in weapon_names:
-            if len(wname) >= 4 and (text in wname or wname in text):
-                return (wname, "fuzzy")
-
-    return (None, None)
+    return best_scenario
 
 
 def _parse_ocr_text(ocr_results: list) -> dict:
@@ -587,129 +1298,142 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     all_confidence = [b["confidence"] for b in text_blocks]
     avg_confidence = sum(all_confidence) / max(len(all_confidence), 1) if all_confidence else 0.0
 
-    # ── Extract stats ──
+
+    # ── Extract stats using run_ocr.py's cleaner parser ──
     positives = []
     negative = None
     raw_stat_lines = []
     seen_y_regions = []
+    needs_review = False
+    reasons = []
 
-    for block in text_blocks:
-        text = block["text"]
+    # Merge wrapped lines (OCR sometimes splits stat names across boxes)
+    raw_texts = [b["text"] for b in text_blocks]
+    merged_texts = merge_wrapped_stat_lines(raw_texts)
 
-        # Normalize common OCR character misreads before regex matching
+    # Apply text-level OCR heuristics
+    cleaned_texts = []
+    for text in merged_texts:
         text = text.replace("λ", "%")    # Greek lambda misread as percent
         text = text.replace(",", ".")    # European decimal comma
+        cleaned_texts.append(text)
 
-        sign = "+"
-        value_str = None
-        stat_name_raw = None
-        has_percent = False
+    # Extract raw stats (handles signs, x-prefix multipliers, units)
+    raw_stats, stat_line_indices = extract_raw_stats(cleaned_texts)
 
-        explicit_sign = None  # '+', '-', or None (sign dropped by OCR)
-        value_str = None
-        stat_name_raw = None
-        has_percent = False
-        is_faction = False
-
-        # 1. Space-as-decimal first ("17 6%" → 17.6%, "+2 5 Range" → 2.5)
-        sm = SPACE_DECIMAL_RE.match(text)
-        if sm:
-            explicit_sign = sm.group(1)
-            value_str = f"{sm.group(2)}.{sm.group(3)}"
-            has_percent = (sm.group(4) == "%")
-            stat_name_raw = sm.group(5).strip()
-        # 2. Faction damage multiplier ("x0.58 Damage to Infested")
-        elif FACTION_DAMAGE_RE.match(text):
-            fm = FACTION_DAMAGE_RE.match(text)
-            explicit_sign = "-"  # faction multipliers are always negative
-            value_str = fm.group(1).replace(",", ".")
-            has_percent = False
-            stat_name_raw = fm.group(2).strip()
-            is_faction = True
-        # 3. Standard stat line with optional sign
-        elif STAT_LINE_RE.match(text):
-            m = STAT_LINE_RE.match(text)
-            explicit_sign = m.group(1)
-            value_str = m.group(2).replace(",", ".")
-            has_percent = (m.group(3) == "%")
-            stat_name_raw = m.group(4).strip()
-        # 4. No-sign stat (OCR dropped leading +/-)
-        elif NOSIGN_STAT_RE.match(text):
-            nm = NOSIGN_STAT_RE.match(text)
-            explicit_sign = None  # truly unknown
-            value_str = nm.group(1).replace(",", ".")
-            has_percent = (nm.group(2) == "%")
-            stat_name_raw = nm.group(3).strip()
-        else:
-            continue
-
-        try:
-            value = float(value_str)
-        except ValueError:
-            continue
-
-        # Convert faction damage multiplier to percentage penalty.
-        # x0.58 means a 42% penalty (1.0 - 0.58 = 0.42 → 42%).
-        # Value is stored positive; the sign in the result dict is "-".
-        # Store the raw multiplier for display purposes.
-        faction_multiplier = None
-        if is_faction:
-            faction_multiplier = round(value, 2)
-            value = round((1.0 - value) * 100, 1)
-
+    # Apply value-level OCR heuristics
+    for stat in raw_stats:
         # Fix missing decimal: OCR reads "1071%" when it should be "107.1%"
-        if value > 500 and "." not in value_str and has_percent:
-            corrected = value / 10
-            if corrected < 500:
-                value = corrected
-
-        # Fix OCR misreading '+' as leading digit '4' (e.g. "+3.2" → "43.2")
-        # Only strip '4' — other leading digits (9, 1, etc.) are not
-        # standard sign→digit OCR errors and are more likely real values.
-        if explicit_sign is None and "." in value_str:
-            int_part = value_str.split(".")[0]
-            if len(int_part) > 1 and int_part[0] == "4":
-                stripped_str = int_part[1:] + "." + value_str.split(".")[1]
+        if abs(stat.value) > 500 and stat.unit == "%":
+            val_str = f"{abs(stat.value):.1f}"
+            if "." not in str(abs(int(stat.value))) or val_str.endswith(".0"):
+                corrected = stat.value / 10
+                if abs(corrected) < 500:
+                    stat.value = round(corrected, 1)
+        # Fix '+' misread as leading '4' (e.g. "+3.2" -> "43.2")
+        stripped = stat.raw_text.strip()
+        sign_match = re.match(r"^([+-])", stripped)
+        if not sign_match and re.match(r"^4\d*\.\d", stripped):
+            val_str = str(stat.value)
+            if val_str.startswith("4") and "." in val_str:
                 try:
-                    stripped_val = float(stripped_str)
-                    if 0 < stripped_val < 500:
-                        value = stripped_val
-                        # Track that we applied this heuristic fix
-                        stat_name_raw += ""  # no-op; tracking done via value change
+                    corrected = float(val_str[1:])
+                    if 0 < corrected < 500:
+                        stat.value = round(corrected, 1)
                 except ValueError:
                     pass
 
-        api_name = _resolve_stat_name(stat_name_raw)
+    # Filter OCR noise: entries whose stat name can't be resolved AND
+    # looks like garbage (very short — real stat names are ≥ 4 chars).
+    # Without this, OCR artifacts like "3nn" steal the negative slot
+    # from real stats that are missing their sign prefix.
+    raw_stats = [
+        s for s in raw_stats
+        if _resolve_stat_name(s.raw_name) is not None
+        or len(s.raw_name.strip()) >= 4
+    ]
 
-        # If no % sign and stat name doesn't resolve, it's not a real stat line
-        if not has_percent and api_name is None:
-            continue
+    # Generate sign scenarios and pick the best one
+    best_scenario = _pick_best_scenario(
+        generate_sign_scenarios(raw_stats), merged_texts
+    )
 
-        # Skip overlapping detections at same y-position
-        block_y = block["y"]
+    if best_scenario is None:
+        # No stats found at all — return early
+        return {
+            "weapon": "",
+            "positives": [],
+            "negative": None,
+            "rolls": 0,
+            "mr": None,
+            "avg_confidence": round(avg_confidence, 3),
+            "needs_review": True,
+            "review_reasons": ["no stats detected"],
+            "ocr_raw_lines": raw_texts,
+            "ocr_raw_stat_lines": [],
+        }
+
+    # Map merged lines back to closest text_blocks for confidence/y tracking
+    def _find_block_for_text(target, blocks):
+        best = None
+        best_score = 0.0
+        target_norm = target.strip().lower()
+        for b in blocks:
+            b_norm = b["text"].strip().lower()
+            if target_norm == b_norm:
+                return b
+            if b_norm in target_norm or target_norm in b_norm:
+                if len(b_norm) > best_score:
+                    best_score = len(b_norm)
+                    best = b
+        return best or blocks[0] if blocks else None
+
+    # Convert RawStatLine entries to stat_entry dicts
+    # Known faction damage stats — these use multiplier format (1.32), not %.
+    _FACTION_API_NAMES = {"damage_vs_grineer", "damage_vs_corpus", "damage_vs_infested"}
+
+    for stat in best_scenario:
+        api_name = _resolve_stat_name(stat.raw_name)
+
+        # Faction damage stats: extract_raw_stats converts x1.32 → +32.0%,
+        # but the grading system expects the raw multiplier (1.32). Convert back.
+        value = stat.value
+        if api_name in _FACTION_API_NAMES:
+            stripped = stat.raw_text.strip()
+            if stripped.startswith("x") or stripped.startswith("X"):
+                value = round(1.0 + stat.value / 100.0, 2)
+
+        # Find matching text_block for y-position
+        matched_block = _find_block_for_text(stat.raw_text, text_blocks)
+        block_y = matched_block["y"] if matched_block else 0
+        block_conf = matched_block["confidence"] if matched_block else 0.5
+
+        # Y-proximity dedup
         overlaps = any(abs(block_y - prev_y) < 12 for prev_y, _ in seen_y_regions)
         if overlaps and api_name is None:
             continue
 
         seen_y_regions.append((block_y, 15))
-        raw_stat_lines.append(text)
+        raw_stat_lines.append(stat.raw_text)
+
+        # Determine explicit sign from the original OCR text
+        stripped = stat.raw_text.strip()
+        explicit_sign = None
+        if stripped.startswith("+"):
+            explicit_sign = "+"
+        elif stripped.startswith("-"):
+            explicit_sign = "-"
 
         stat_entry = {
             "value": value,
-            "ocr_name": stat_name_raw,
+            "ocr_name": stat.raw_name,
             "api_name": api_name,
-            "confidence": block["confidence"],
+            "confidence": block_conf,
         }
-        # Track y-position on the image — used later to reclassify
-        # excess positives as negatives (bottom-most = negative)
-        stat_entry["_y"] = block["y"]
-        # Track whether the OCR found an explicit sign — used later to
-        # reclassify excess positives (max 3) as negatives
+        stat_entry["_y"] = block_y
         stat_entry["_explicit_sign"] = explicit_sign
-        if faction_multiplier is not None:
-            stat_entry["_faction_multiplier"] = faction_multiplier
 
-        if explicit_sign == "-" or is_faction:
+        if stat.negative_slot:
             if negative is None:
                 negative = stat_entry
         else:
@@ -819,6 +1543,17 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     # ── Find weapon name ──
     weapon, match_quality = _find_weapon_name(text_blocks)
 
+    # ── Weapon-type-aware stat disambiguation ──
+    # After weapon is known, disambiguate generic stat names like "Damage"
+    # (melee → melee_damage, gun → damage)
+    if weapon:
+        weapon_type = _get_weapon_type(weapon)
+        for p in positives:
+            if p.get("api_name"):
+                p["api_name"] = _disambiguate_stat(p["api_name"], weapon_type)
+        if negative and negative.get("api_name"):
+            negative["api_name"] = _disambiguate_stat(negative["api_name"], weapon_type)
+
     # ── Extract rolls ──
     rolls = None
     for block in text_blocks:
@@ -855,10 +1590,14 @@ def _parse_ocr_text(ocr_results: list) -> dict:
             mr = int(m.group(1))
             break
 
-    # ── Determine if needs review ──
-    needs_review = False
-    reasons = []
+    # ── Detect mod rank from MR requirement text (10-18 near weapon name) ──
+    mod_rank = None
+    if weapon:
+        mod_rank = detect_mod_rank(raw_texts, weapon, default_rank=None)
+    if mod_rank is None:
+        mod_rank = 8  # default: assume max rank
 
+    # ── Determine if needs review ──
     if not weapon:
         needs_review = True
         reasons.append("weapon not detected")
@@ -954,6 +1693,7 @@ def _parse_ocr_text(ocr_results: list) -> dict:
         "review_reasons": reasons,
         "ocr_raw_lines": all_text,
         "ocr_raw_stat_lines": raw_stat_lines,
+        "mod_rank": mod_rank,              # int 0-8, detected from MR requirement text
     }
 
 
@@ -1134,12 +1874,13 @@ def _merge_ocr_passes(main: dict, raw: dict) -> dict:
             api = mp.get("api_name", mp.get("ocr_name", "?"))
             issues.append(f"dual-pass: stat only in main pass ({api})")
 
-    # Stats found only in raw pass — add them to the main result
+    # Stats found only in preprocessed (raw) pass — note but do NOT inject.
+    # The current engine chain reads clean images more accurately than the
+    # high-contrast preprocessed output, so preprocessed-only stats are
+    # almost always OCR noise, not real stats the raw pass missed.
     for rp in raw_positives:
-        total_checks += 1
         api = rp.get("api_name", rp.get("ocr_name", "?"))
-        issues.append(f"dual-pass: stat only in raw pass ({api})")
-        main.setdefault("positives", []).append(rp)
+        issues.append(f"dual-pass: stat only in preprocessed pass — ignoring ({api})")
 
     # Cross-check negative
     mn = main.get("negative")
@@ -1154,16 +1895,12 @@ def _merge_ocr_passes(main: dict, raw: dict) -> dict:
                 f"({mn.get('api_name')} vs {rn.get('api_name')})"
             )
     elif rn and not mn:
-        # Main pass missed the negative, use raw pass negative
-        main["negative"] = rn
+        # Preprocessed pass found a negative the raw pass missed.
+        # Don't inject — preprocessed pass is too noisy to trust.
         issues.append(
-            f"dual-pass: negative only in raw pass ({rn.get('api_name')})"
+            f"dual-pass: negative only in preprocessed pass — ignoring "
+            f"({rn.get('api_name', rn.get('ocr_name', '?'))})"
         )
-        # Remove stale "no negative stat detected" from main pass
-        main["review_reasons"] = [
-            r for r in main.get("review_reasons", [])
-            if "no negative" not in r.lower()
-        ]
 
     # Cross-check rolls
     main_rolls = main.get("rolls")
@@ -1290,8 +2027,10 @@ def _compute_confidence(result: dict) -> float:
 def process_riven_image(image_bytes: bytes) -> dict:
     """Process a riven screenshot and return structured data.
 
-    Runs two OCR passes: preprocessed (bilateral + threshold) and raw
-    (grayscale only). Cross-checks results for higher accuracy.
+    Runs two OCR passes: raw (grayscale only, primary) and preprocessed
+    (bilateral + threshold, cross-check). Raw pass is primary because the
+    current OCR engine chain reads cleaner images more accurately than the
+    high-contrast adaptive-threshold output.
 
     Args:
         image_bytes: Raw image file bytes (PNG, JPG, etc.)
@@ -1317,18 +2056,20 @@ def process_riven_image(image_bytes: bytes) -> dict:
         x, y, cw, ch = card_bounds
         image = image.crop((x, y, x + cw, y + ch))
 
-    # ── Main pass: preprocessed image ──
-    image_np = _preprocess_image(image)
-    ocr_results = _run_ocr(image_np)
+    # ── Main pass: raw (grayscale + upscale, no filter/threshold) ──
+    # Raw is primary because the current engine chain (PaddleOCR/RapidOCR/EasyOCR)
+    # reads cleaner images more accurately than high-contrast binary output.
+    raw_np = _preprocess_raw(image)
+    ocr_results = _run_ocr(raw_np)
     result = _parse_ocr_text(ocr_results)
 
-    # ── Raw pass: grayscale only (no filter/threshold) ──
-    # Cross-checks the main pass — catches errors where preprocessing
-    # destroys or creates detail that misleads the OCR engine.
-    raw_np = _preprocess_raw(image)
-    raw_ocr_results = _run_ocr(raw_np)
-    raw_result = _parse_ocr_text(raw_ocr_results)
-    result = _merge_ocr_passes(result, raw_result)
+    # ── Cross-check pass: preprocessed (bilateral + adaptive threshold) ──
+    # Used only to catch stats the raw pass might have missed — disagreements
+    # are noted in review_reasons but don't override the primary parse.
+    pre_np = _preprocess_image(image)
+    pre_ocr_results = _run_ocr(pre_np)
+    pre_result = _parse_ocr_text(pre_ocr_results)
+    result = _merge_ocr_passes(result, pre_result)
 
     # If rolls not found in main text, do a targeted scan of the bottom region
     if result.get("rolls") is None and "no_text" not in result:

@@ -15,6 +15,11 @@ data/test_marketbot.parquet
 data/user_collected.db
 data/trash_cache.json
 
+# ── Live disposition caches ──
+data/export_weapons_cache.json
+data/dict_en_cache.json
+data/live_dispo.json
+
 # ── Python ──
 __pycache__/
 *.pyc
