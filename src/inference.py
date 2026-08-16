@@ -229,7 +229,7 @@ class PricePredictor:
             return {
                 "price": price,
                 "log_price": round(math.log1p(price), 4),
-                "confidence_low": max(5, floor - 10),
+                "confidence_low": floor,
                 "confidence_high": price + 30,
                 "via": f"{n_pos}p0n_trash_floor",
             }
@@ -241,7 +241,7 @@ class PricePredictor:
                 return {
                     "price": price,
                     "log_price": round(math.log1p(price), 4),
-                    "confidence_low": max(5, floor - 10),
+                    "confidence_low": floor,
                     "confidence_high": price + 50,
                     "via": "2p1n_trash_floor",
                 }
@@ -255,7 +255,7 @@ class PricePredictor:
             return {
                 "price": price,
                 "log_price": round(math.log1p(price), 4),
-                "confidence_low": max(5, floor - 10),
+                "confidence_low": floor,
                 "confidence_high": price + 50,
                 "via": "kill_neg",
             }
@@ -281,6 +281,9 @@ class PricePredictor:
 
         low = max(1, math.expm1(log_price - self._log_rmse))
         high = math.expm1(log_price + self._log_rmse)
+
+        # Trash floor is absolute — the range can't dip below it
+        low = max(low, floor)
 
         return {
             "price": round(price),
