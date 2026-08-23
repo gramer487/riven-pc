@@ -13,6 +13,7 @@ import json
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Literal
 
 import discord
 from discord import app_commands
@@ -48,6 +49,17 @@ def _is_allowed(interaction: discord.Interaction) -> bool:
     user_id = str(interaction.user.id)
     allowed = _load_allowed_users()
     return user_id in allowed
+
+def _save_allowed_users(user_ids: set) -> None:
+    """Persist the allowed user ID set to allowed_users.json."""
+    data = {"user_ids": sorted(user_ids)}
+    with open(_ALLOWED_USERS_PATH, "w") as f:
+        json.dump(data, f, indent=2)
+
+def _is_owner(interaction: discord.Interaction) -> bool:
+    """Owner check — the OWNERUID from .env can always manage /auth."""
+    owner_id = os.getenv("OWNERUID")
+    return bool(owner_id) and str(interaction.user.id) == owner_id.strip()
 
 
 # ── Executor helpers (blocking calls wrapped for asyncio) ────────────────────
@@ -998,6 +1010,69 @@ def main():
         embed.add_field(name="Unique Users", value=str(stats["unique_users"]), inline=True)
 
         await interaction.followup.send(embed=embed, ephemeral=invisible)
+
+    # ── Slash command: /auth ───────────────────────────────────────────────
+
+    @tree.command(name="auth", description="Manage authorized users (owner only)")
+    @app_commands.describe(
+        action="list / add / remove",
+        user_id="Discord user ID to add or remove",
+    )
+    async def auth_command(
+        interaction: discord.Interaction,
+        action: Literal["list", "add", "remove"],
+        user_id: str = None,
+    ):
+        if not _is_owner(interaction):
+            await interaction.response.send_message(
+                "You are not authorized to use this command.", ephemeral=True
+            )
+            return
+
+        if action == "list":
+            allowed = sorted(_load_allowed_users())
+            if not allowed:
+                await interaction.response.send_message(
+                    "No authorized users.", ephemeral=True
+                )
+                return
+            lines = "\n".join(allowed)
+            await interaction.response.send_message(
+                f"**Authorized users:**\n```{lines}```", ephemeral=True
+            )
+            return
+
+        if not user_id or not user_id.strip().isdigit():
+            await interaction.response.send_message(
+                "You must provide a valid numeric user ID.", ephemeral=True
+            )
+            return
+
+        uid = user_id.strip()
+        allowed = _load_allowed_users()
+
+        if action == "add":
+            if uid in allowed:
+                await interaction.response.send_message(
+                    f"<@{uid}> ({uid}) is already authorized.", ephemeral=True
+                )
+                return
+            allowed.add(uid)
+            _save_allowed_users(allowed)
+            await interaction.response.send_message(
+                f"Added <@{uid}> ({uid}) to authorized users.", ephemeral=True
+            )
+        else:
+            if uid not in allowed:
+                await interaction.response.send_message(
+                    f"{uid} is not in the authorized list.", ephemeral=True
+                )
+                return
+            allowed.discard(uid)
+            _save_allowed_users(allowed)
+            await interaction.response.send_message(
+                f"Removed {uid} from authorized users.", ephemeral=True
+            )
 
     # ── Slash command: /price ───────────────────────────────────────────────
 
