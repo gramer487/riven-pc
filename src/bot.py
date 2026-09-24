@@ -942,6 +942,64 @@ def _build_wfm_price_embed(result: dict):
     return embed, view
 
 
+def _build_grade_embed(ocr_result: dict, image_url: str = None):
+    """Build a Discord embed showing only the riven's stat grades.
+
+    Returns (embed, view) tuple — view is always None (no buttons).
+    """
+    if "error" in ocr_result:
+        return discord.Embed(
+            title="OCR Failed",
+            description="Could not read any text from the image. Please try a clearer screenshot.",
+            color=0xFF4444,
+        ), None
+
+    weapon = ocr_result.get("weapon")
+    if not weapon:
+        return discord.Embed(
+            title="Weapon Not Detected",
+            description="Could not identify the weapon. Try a clearer screenshot.",
+            color=0xFF4444,
+        ), None
+
+    # Convert OCR result to grading format
+    pos_entries = []
+    for p in ocr_result.get("positives", []):
+        api_name = p.get("api_name")
+        value = p.get("value")
+        if api_name and value is not None:
+            pos_entries.append({"api_name": api_name, "value": value})
+
+    neg = ocr_result.get("negative")
+    neg_entry = None
+    if neg and neg.get("api_name") and neg.get("value") is not None:
+        neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
+
+    rank = min(int(ocr_result.get("mod_rank") or ocr_result.get("mr")
+                   or ocr_result.get("rank_from_dots") or 8), 8)
+
+    # Grade letters + best variant detection
+    grade_info = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
+    grade_lookup = grade_info["grades"]
+    best_variant = grade_info.get("best_variant")
+
+    display_weapon = best_variant or weapon.replace("_", " ").title()
+    embed = discord.Embed(title=display_weapon, color=0x3498DB)
+
+    if image_url:
+        embed.set_thumbnail(url=image_url)
+
+    stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
+    if stat_lines:
+        embed.add_field(
+            name="Grades",
+            value="\n".join(stat_lines),
+            inline=False,
+        )
+
+    return embed, None
+
+
 # ── Main Bot ──────────────────────────────────────────────────────────────────
 
 def main():
@@ -1210,7 +1268,65 @@ def main():
                 wfm_seller=result.get("seller_name"),
             )
 
-    tree.add_command(price_group)
+    # Disabled (2026-09-24): pricing is dead after the Iceblade of Narin update.
+    # Kept in code in case pricing comes back — /gradeimage replaces it.
+    # tree.add_command(price_group)
+
+    # ── Slash command: /gradeimage ─────────────────────────────────────────
+
+    @tree.command(name="gradeimage", description="Grade a riven from a screenshot (no price)")
+    @app_commands.describe(
+        image="Paste a riven screenshot",
+        url="Or provide an image URL instead of pasting",
+        invisible="Only you can see the result (default: Yes)",
+    )
+    async def grade_image(
+        interaction: discord.Interaction,
+        image: discord.Attachment,
+        url: str = None,
+        invisible: bool = True,
+    ):
+        if not _is_allowed(interaction):
+            await interaction.response.send_message("Not authorized.", ephemeral=True)
+            return
+        await interaction.response.defer(ephemeral=invisible, thinking=True)
+
+        # Get image bytes from attachment or URL
+        if image.content_type and image.content_type.startswith("image/"):
+            try:
+                image_bytes = await image.read()
+            except Exception as e:
+                await interaction.followup.send(f"Failed to read attachment: {e}", ephemeral=True)
+                return
+        elif url:
+            try:
+                resp = requests.get(url, timeout=15)
+                if resp.status_code != 200:
+                    await interaction.followup.send(
+                        f"Failed to download image: HTTP {resp.status_code}", ephemeral=True,
+                    )
+                    return
+                image_bytes = resp.content
+            except Exception as e:
+                await interaction.followup.send(f"Failed to download image: {e}", ephemeral=True)
+                return
+        else:
+            await interaction.followup.send(
+                "Please either paste an image or provide an image URL.", ephemeral=True,
+            )
+            return
+
+        # Run OCR in thread pool (grading is computed in the embed builder)
+        try:
+            ocr_result = await asyncio.get_event_loop().run_in_executor(
+                _executor, process_riven_image, image_bytes,
+            )
+        except Exception as e:
+            await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
+            return
+
+        embed, _ = _build_grade_embed(ocr_result, image_url=image.url)
+        await interaction.followup.send(embed=embed)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────
 
