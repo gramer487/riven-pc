@@ -1,5 +1,7 @@
 # Riven Pricing Algorithm (ML-Based)
 
+> ⚠️ **Branch note (2026-09):** on the `appraisal` branch the pricing model is **retired** — the bot now grades rivens from screenshots and sims DPS against underframe.site community builds (`/appraise`, `/gradeimage`). See [architecture.md](architecture.md) and [info.md](info.md) for the current system. This document describes the pricing algorithm, which is unchanged on the `main` branch; the modules still exist in `src/` but are no longer wired into the bot.
+
 Pricing is determined by an XGBoost regression model (1,544 trees, max_depth=8) trained on ~76,000 listings from two databases (backup.db forum listings + marketbot.db live buyouts) cross-referenced against 4,800+ certified traders across both sources. The model is extracted into a **pure-Python formula** with zero dependencies — no xgboost, numpy, or pandas needed at runtime.
 
 ## Architecture

@@ -375,6 +375,13 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
         "buildSource": build_source,
         "riven": riven,
     }
+    # The site's fire-mode dropdown has no DOM headless, so the runner
+    # always sims fire_modes[0] ("Normal Attack"). Builds with the
+    # incarnon active are meant to be read in Incarnon Form (that's the
+    # number underframe.site shows for them) — sim that mode instead.
+    # The runner falls back to its default if the weapon lacks the mode.
+    if build.get("incarnon", {}).get("evolution_1_active"):
+        request["fireMode"] = "Incarnon Form"
     try:
         result = run_sim(request)
     except SimError as exc:

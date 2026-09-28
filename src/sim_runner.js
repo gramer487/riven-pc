@@ -327,18 +327,38 @@ const COMPUTE_SRC = `
 
         // ---- sim plumbing (mirrors calculateLuckAveragedDps exactly) ----
         let staticToken = null;
+        let fireModeWarned = false;
         const runVariant = (variantBuild, scenario) => {
             AppState.activeConditionals = variantBuild.activeConditionals || {};
-            // Mirror site L12380: builds may carry primed statuses (externalStatuses)
-            // that Condition Overload counts; without this sync they were dropped.
+            // Mirror site L12380-12381: builds may carry primed statuses
+            // (externalStatuses) that Condition Overload counts, and external
+            // buffs (ext_serration, nourish, ...) that getConditionalStats reads
+            // from AppState — without these syncs both are dropped.
             AppState.externalStatuses = Array.isArray(variantBuild.externalStatuses)
                 ? variantBuild.externalStatuses
+                : [];
+            AppState.externalBuffs = Array.isArray(variantBuild.externalBuffs)
+                ? variantBuild.externalBuffs
                 : [];
             __ENEMY_HOLDER__.config = scenario.enemyConfig;
             const stats = getStatsForBuild(variantBuild);
             const weaponStats = stats.weaponStats;
             const conditionalStats = getConditionalStats(variantBuild);
-            const modeName = getCurrentSelectedFireModeName(variantBuild);
+            let modeName = getCurrentSelectedFireModeName(variantBuild);
+            // Headless there is no dpsFiringModeSelect DOM value, so the
+            // site function always returns fire_modes[0]. req.fireMode
+            // lets the caller pick (e.g. "Incarnon Form" for builds with
+            // the incarnon active — the site's 20M Thrax number IS that
+            // mode); unknown modes fall back with a warning.
+            if (typeof req.fireMode === 'string' && req.fireMode) {
+                if (weaponStats.some(m => m && m.mode_name === req.fireMode)) {
+                    modeName = req.fireMode;
+                } else if (!fireModeWarned) {
+                    fireModeWarned = true;
+                    warnings.push('Fire mode "' + req.fireMode + '" not found on ' +
+                        (req.weapon || variantBuild.itemName) + '; simmed "' + modeName + '".');
+                }
+            }
 
             const inputData = {
                 weaponStats,

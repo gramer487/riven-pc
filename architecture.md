@@ -1,441 +1,247 @@
 # Architecture
 
-System design and data flow for the Riven Price Checker.
+System design and data flow for the Riven Appraisal Bot.
+
+> **Branch note:** this document describes the `appraisal` branch. The old pricing system (XGBoost model, trash floor, WFM cross-ref) is retired here but unchanged on `main` — its algorithm docs live in [logic.md](logic.md).
 
 ## Overview
 
 ```
                     ┌──────────────────┐
-                    │   Discord / CLI   │
+                    │   Discord / Bot   │
                     └────────┬─────────┘
-                             │
+                             │ screenshot / image URL
               ┌──────────────┼──────────────┐
-              │ weapon+stats │              │ image / WFM link
               │              │              │
      ┌────────▼─────────┐    │    ┌────────▼─────────┐
-     │   price_checker   │    │    │      ocr.py       │
-     │      bot.py       │    │    │   (OCR pipeline)  │
-     └────────┬─────────┘    │    └────────┬─────────┘
-              │              │              │
-              │              │    ┌────────▼─────────┐
-              │              │    │  collected_db.py  │
-              │              │    │ (user valuations) │
-              │              │    └──────────────────┘
-              │              │
-     ┌────────▼──────────────▼──────────────┐
-     │       inference.py                    │
-     │      (orchestrator)                   │
-     └──┬──────┬──────┬────────────┬────────┘
-        │      │      │            │
-   ┌────▼─┐ ┌──▼──┐ ┌─▼──────────┐ ┌▼──────────┐
-   │features│trash│ │ model_     │ │ warframe.  │
-   │  .py  │cache │ │ formula.py │ │ market API │
-   └───┬────┘ └─┬──┘ └─────┬──────┘ └───────────┘
-       │        │           │
-   ┌───▼───┐ ┌──▼───┐  ┌───▼────┐
-   │grading│ │ wf.m │  │ 1,544  │
-   │ .py   │ │ API  │  │ trees  │
-   └───────┘ └──────┘  └────────┘
+     │     ocr.py       │    │    │   grading.py     │
+     │  + ocr_engine.py │    │    │ GradeCalculator  │
+     │  (OCR pipeline)  │    │    └────────┬─────────┘
+     └────────┬─────────┘    │             │ grade letters
+              │              │             │
+              │ weapon, stats, rolls, MR   │
+              │              │             │
+     ┌────────▼──────────────▼─────────────▼─────────┐
+     │                bot.py                         │
+     │  /appraise · /gradeimage · /auth · /stats     │
+     │  whitelist gate (allowed_users.json)          │
+     └──┬────────────────────────────┬───────────────┘
+        │ grades embed (immediately) │ sim embed (edit_original_response)
+        │                            │
+        │              ┌─────────────▼─────────────┐
+        │              │      underframe.py        │
+        │              │  /api/data bundle cache   │
+        │              │  trusted/family builds    │
+        │              └─────────────┬─────────────┘
+        │                            │ build JSON
+        │              ┌─────────────▼─────────────┐
+        │              │     underframe_sim.py     │
+        │              │  riven conversion, assets │
+        │              │  Node subprocess driver   │
+        │              └─────────────┬─────────────┘
+        │                            │ JSON on stdin/stdout
+        │              ┌─────────────▼─────────────┐
+        │              │      sim_runner.js        │
+        │              │  site's script.js behind  │
+        │              │  DOM shim + wasm combat   │
+        │              └───────────────────────────┘
+        │
+        ▼
+  collected_db.py → data/user_collected.db
 ```
 
 ## Component Map
 
-### Runtime (inference)
-
-**Zero heavy dependencies.** The bot and CLI only need Python stdlib + requests.
+### Runtime
 
 | Module | Role | Dependencies |
 |---|---|---|
-| `inference.py` | Orchestrator: market rules → features → formula → grade adjustment | `features`, `trash_cache`, `model_formula` |
-| `features.py` | Compute grade percentages, CSV tier alignment, weapon flags, negative-weight features | `grading`, `pricing` (for CSV parsing) |
-| `grading.py` | Stat value → grade percentage (dispo-aware, rank-normalized) | stdlib + data files |
-| `trash_cache.py` | Fetch + cache weapon trash prices from warframe.market API (online-only filter) | `requests` (HTTP) |
-| `model_formula.py` | Evaluate 1,544-tree XGBoost ensemble in pure Python | `math` only |
-| `pricing.py` | Stat name resolution, CSV parsing, data loading | stdlib + data files |
-| `ocr.py` | Riven screenshot OCR: preprocess → RapidOCR → parse stats/rolls/MR | `PIL`, `cv2`, `numpy`, `rapidocr` |
-| `collected_db.py` | Store user OCR submissions with valuations (SQLite) | stdlib |
+| `bot.py` | Discord bot: command definitions, whitelist gate, executors, embeds, build dropdown | discord.py, ocr, grading, underframe, underframe_sim, collected_db |
+| `ocr.py` | Screenshot OCR parsing: preprocess → engine → stats/rolls/MR extraction | PIL, cv2, numpy, ocr_engine |
+| `ocr_engine.py` | Unified OCR engine init — PaddleOCR v5 → RapidOCR → EasyOCR fallback, normalized output | PIL, rapidocr/easyocr |
+| `grading.py` | Stat value → grade letter (dispo-aware, rank-normalized) | stdlib + data files |
+| `collected_db.py` | Store user OCR submissions + valuations (SQLite) | stdlib |
+| `underframe.py` | underframe.site `/api/data` bundle cache; community build lookup (trusted + riven-family) | `requests` |
+| `underframe_sim.py` | DPS sim driver: asset cache (script.js/wasm), riven → site-fraction conversion, Node subprocess, single `appraise()` entry point | `requests`, Node (subprocess) |
+| `sim_runner.js` | Node runner — executes the site's own stat pipeline + wasm combat sim headlessly | Node ≥ 18 |
 
-### Training (offline)
+### Legacy pricing modules (on disk, not wired into the bot — full on `main`)
 
-**Requires xgboost, numpy, pandas, pyarrow.** Run locally to retrain the model.
-
-| Module | Role |
-|---|---|
-| `prepare_training_data.py` | Load backup.db + marketbot.db → filter by trusted traders → remove flex/meme prices → output parquet |
-| `features.py` | Compute all 32 features (29 numeric + 3 categorical) → output features.parquet |
-| `train.py` | Load feature parquet → train XGBoost → save model.json + feature_config.json |
-| `model_export.py` | Load model.json → parse JSON tree dump → generate model_formula.py |
-| `build_market_stats.py` | Compute per-weapon market volume and price ceiling from training data |
+`inference.py`, `price_checker.py`, `model_formula.py`, `model_export.py`, `features.py`, `pricing.py`, `trash_cache.py`, `train.py`, `prepare_training_data.py`, `build_market_stats.py`, `dispo_fetcher.py`.
 
 ## Data Flow
 
-### Inference path
+### `/appraise` flow
 
 ```
-User input:  "/price torid cd=120 ms=80 dmg=240 -punc=65 rolls=5"
+User: /appraise <attachment> [url]
                     │
     ┌───────────────▼─────────────────────┐
-    │  pricing.resolve_stats()            │
-    │  "cd" → {api_name: "critical_damage", value: 120} │
-    │  "-punc" → {api_name: "puncture", value: -65}    │
+    │  bot.py: _is_allowed() gate         │
+    │  fail closed — no whitelist entry → │
+    │  silent "Not authorized."           │
+    └───────────────┬─────────────────────┘
+                    │ defer(ephemeral, thinking)
+    ┌───────────────▼─────────────────────┐
+    │  attachment bytes / image URL       │
+    │  → process_riven_image() in         │
+    │  _executor (max_workers=2)          │
+    │  → {weapon, positives[], negative,  │
+    │     rolls, mr, mod_rank, review…}   │
     └───────────────┬─────────────────────┘
                     │
     ┌───────────────▼─────────────────────┐
-    │  Market rules (inference.py)        │
-    │  • 3p1n → eligible for model        │
-    │  • 2p0n/3p0n → trash floor only     │
-    │  • 2p1n → check viable weapon set   │
+    │  Grades embed sent immediately      │
+    │  (GradeCalculator, rank = mod_rank  │
+    │  or 8) — user waits on the sim      │
+    └───────────────┬─────────────────────┘
+                    │ (parallel)
+    ┌───────────────▼─────────────────────┐
+    │  _sim_executor (max_workers=2):     │
+    │  _appraise_setup(weapon, ocr)       │
+    │  • underframe.get_trusted_builds()  │
+    │    exact itemName, then riven-core  │
+    │    family; capped at 25             │
+    │  • appraise(weapon, ocr, build=    │
+    │    builds[0]) → Node sim            │
     └───────────────┬─────────────────────┘
                     │
     ┌───────────────▼─────────────────────┐
-    │  features.py: engineer_features()   │
-    │  • grading.py → grade percentages   │
-    │  • CSV parsing → tier alignment     │
-    │  • stat_weights.json → neg weight   │
-    │  • dispo.json → weapon disposition  │
-    │  • weapons.json → incarnon flag     │
-    │  • market_stats.json → vol/ceiling  │
-    │  Returns: dict of 32 feature values │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  inference.py: _build_vector()      │
-    │  • Numeric features → float         │
-    │  • Categorical features → int code  │
-    │  Returns: list of 32 floats         │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  model_formula.py: predict_log_price() │
-    │  • Walk 1,544 trees                 │
-    │  • total = sum(leaf_values)         │
-    │  • return BASE_SCORE + total        │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  inference.py: finalize             │
-    │  • price = expm1(log_price)         │
-    │  • grade_mult = grade adjustment    │
-    │    (triple-A: ×1.30, quad-A: ×1.50,│
-    │     C- pos: ×0.82, C- neg: ×0.90)  │
-    │  • floor = trash_api + stat_bonus   │
-    │  • final = max(model × mult, floor) │
-    │  • confidence: expm1(log ± RMSE)    │
-    └───────────────┬─────────────────────┘
-                    │
-            Price + range + via
-```
-
-### `/price image` flow
-
-```
-User: /price image <attachment> [url] [invisible:true]
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _ocr_and_predict(bytes)    │
-    │  (runs in ThreadPoolExecutor)       │
-    │  • ocr.py → weapon, stats, rolls    │
-    │  • inference.py → price prediction  │
-    │  Returns: {ocr, price} dict         │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _build_beta_price_embed()  │
-    │  • OCR summary + price estimate     │
-    │  • Ephemeral by default (invisible) │
+    │  edit_original_response:            │
+    │  final embed (build title, grades,  │
+    │  best-slot fields per scenario)     │
+    │  + BuildSelectView when ≥2 builds   │
+    │  • dropdown re-runs the sim for the │
+    │    picked build, edits the message  │
     └─────────────────────────────────────┘
 ```
 
-### `/price wfm` flow
+### Simulation flow (inside `underframe_sim.appraise`)
 
 ```
-User: /price wfm <link> [invisible:true]
-  e.g. https://warframe.market/auction/69f27f1bc735ec0520ebb561
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: extract auction ID from URL │
-    │  regex: /auction/([a-f0-9]{24})     │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _fetch_wfm_and_predict(id) │
-    │  (runs in ThreadPoolExecutor)       │
-    │  • GET /v1/auctions/entry/{id}      │
-    │  • Parse attributes from JSON       │
-    │  • inference.py → model prediction  │
-    │  Returns: {prediction, listed_price,│
-    │            seller, weapon, stats}   │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _build_wfm_price_embed()   │
-    │  • Side-by-side: model vs listed    │
-    │  • Color coded: green/red delta     │
-    │  • Ephemeral by default (invisible) │
-    └─────────────────────────────────────┘
+appraise(weapon, ocr_result, build)
+  │
+  ├─ build_riven_mod(): OCR entries → site-format riven
+  │    stored = signed_fraction / (disposition × (rank+1)/9)
+  │    percent stats ÷100, faction x1.32 → v−1,
+  │    disposition from the OCR'd weapon (not the family build's)
+  │
+  ├─ scenarios: default Grineer dummy, + one per distinct
+  │    faction stat on the riven (site preset scaled to SP lvl 145)
+  │
+  ├─ request["fireMode"] = "Incarnon Form" when the build's
+  │    incarnon evolution_1_active
+  │
+  └─ run_sim(request) → node sim_runner.js (stdin/stdout JSON)
+       │
+       ├─ load site's script.js via vm.runInThisContext
+       │    behind a DOM shim; populate AppState from
+       │    data/underframe_data.json
+       │
+       ├─ cache_app_state(static token) — the blank static
+       │    app-state is uploaded once, every variant then
+       │    sends only its conditionalStats (~4× faster)
+       │
+       ├─ per variant (baseline + one per main slot, ×2
+       │    conditional passes):
+       │    • AppState.activeConditionals / externalStatuses /
+       │      externalBuffs synced from the build
+       │    • getStatsForBuild → weaponStats
+       │    • getConditionalStats → conditionalStats
+       │    • fire mode (req.fireMode override or fire_modes[0])
+       │    • wasm input: maxTime 5s, stance combo (Melee),
+       │      initialCombo capped at 220, useAccurateAmmo
+       │    • Module.seed_rng(seedBase + i) — SAME seeds for
+       │      every variant (paired sampling), 20 samples
+       │
+       └─ response: scenarios[] with baseline {dps, sd, cvPct,
+          samples, modeName}, slots[], best (only if delta > 0),
+          noConditionals pass, missingMods, warnings
 ```
 
-### Context menu OCR flow
+### `/gradeimage` flow
 
-```
-User: Right-click message → "Beta Test Price"
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: price_check_riven()        │
-    │  • Find image attachment in message │
-    │  • Download bytes from Discord CDN  │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  ThreadPoolExecutor:                │
-    │  _ocr_and_predict(image_bytes)      │
-    │  • ocr.py: process_riven_image()    │
-    │  • inference.py: predict_price()    │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _build_ocr_embed()         │
-    │  • Green embed if clean             │
-    │  • Orange embed if needs_review     │
-    │  • "Submit Valuation" button        │
-    └───────────────┬─────────────────────┘
-                    │
-    ┌───────────────▼─────────────────────┐
-    │  User clicks "Submit Valuation"     │
-    │  → ValuationModal opens             │
-    │  → User types price estimate        │
-    │  → collected_db.insert_submission() │
-    └───────────────┬─────────────────────┘
-                    │
-        data/user_collected.db
-        (weapon, stats, rolls, MR,
-         user_valuation, image_url,
-         ocr_confidence, needs_review)
-```
+Same OCR gate and pipeline as `/appraise`, but stops after the grades embed — no sim, no builds, no dropdown.
 
-### Training path
+### Context menu ("Price Check Riven") flow
 
-```
-backup.db (forum listings)          marketbot.db (live buyouts)
-    │                                    │
-    ▼                                    ▼
-prepare_training_data.py
-    │  filter: user IN blacklist.txt (backup) / blackList(1).txt (marketbot)
-    │  filter: price 5-100,000 (backup), 2,000-100,000 (marketbot)
-    │  filter: flex/meme prices >50k (repeating digits, known meme numbers)
-    │  clean: per-weapon IQR outlier removal
-    │  holdout: 5% backup + 10% marketbot as test sets
-    ▼
-data/training.parquet (~76K rows)
-    │
-    ▼
-features.py: engineer_features()
-    │  compute all 32 features (29 numeric + 3 categorical)
-    ▼
-data/features.parquet
-    │
-    ▼
-train.py
-    │  XGBoost reg:squarederror
-    │  log1p(price) target
-    │  early stopping (50 rounds), best_iteration=1544
-    ▼
-data/model.json + data/feature_config.json
-    │
-    ▼
-model_export.py
-    │  parse JSON tree dump
-    │  flatten to compact node lists
-    │  generate pure-Python evaluator
-    │  validate: formula vs JSON dump (max diff < 1e-8)
-    ▼
-src/model_formula.py (38.4 MB, stdlib only)
-```
+Right-click image → OCR (same executor) → grades embed + **Submit Valuation** modal → `collected_db.insert_submission()` → `data/user_collected.db`.
 
 ## Key Design Decisions
 
-### 1. Pure-Python formula over XGBoost at runtime
+### 1. Run the site's own pipeline — no reimplementation
 
-**Why**: The bot must run in environments where installing xgboost/numpy is impractical. The ensemble is just arithmetic — 1,544 trees of depth-8 decision nodes.
+**Why**: Warframe math is enormous (46K+ lines of stat logic: incarnons, conditionals, combo, arcanes, weapon quirks). Any Python reimplementation would drift from the numbers players actually compare against on underframe.site.
 
-**How**: `model_export.py` parses XGBoost's JSON dump, flattens each tree into a list of `[feat_idx, threshold, yes_child, no_child, missing_child]` nodes, and generates a single `predict_log_price()` function that walks all trees using only `math.isnan` and `isinstance`.
+**How**: `sim_runner.js` downloads the site's `script.js` and `dps_calculator.wasm`, strips the line-1 `import`, evaluates it in Node behind a minimal DOM shim, and calls the site's own `getStatsForBuild`, `getConditionalStats`, and `calculate_dps_wasm`. Verified byte-identical to the site for reference builds.
 
-**Tradeoff**: The generated file is 38.4 MB. Memory usage is proportional (all trees in RAM). For 1,544 trees with ~200 nodes each, this is ~309K nodes — roughly 13-16 MB in Python objects. Acceptable for a bot.
+### 2. Deterministic paired sampling
 
-### 2. API trash floor over hardcoded prices
+20 Monte-Carlo samples per variant, `seed_rng(seedBase + i)` with the same seed set for every variant — baseline and slot variants share seeds, so deltas are paired-sample differences, not independent noise. A fixed `seedBase` makes the same riven grade identically across runs, processes, and users.
 
-**Why**: Trash prices vary by weapon (10p for Vulkar, 370p for Torid) and change with market conditions. Hardcoded floors quickly go stale.
+### 3. Static app-state caching
 
-**How**: `trash_cache.py` fetches the cheapest 3 online/ingame sellers per weapon from warframe.market API, averages them, and caches for 48 hours. Rate-limited to 1 request per 6 seconds (API limit: 10/min). Filters to online-only players for accurate prices.
+The wasm input carries a large static `appState` (weapon/mod/stance tables). The runner uploads the blank static state once (`cache_app_state` token) and every variant sends only its conditionalStats + the token reference — ~9.4KB instead of ~60KB per call, ~4× faster.
 
-### 3. Stat bonus on top of trash floor
+### 4. Two conditional answers per scenario
 
-**Why**: Even a "trash" riven with good community-recognized stats is worth more than one with random stats. The CSV community guide identifies best/second-best stats per weapon.
+Community builds store `activeConditionals` at max stacks. "Off" must be explicit — `getStatsForBuild` auto-activates any build conditional missing from `activeConditionals` — so the runner forces `{isActive: false, stacks: 0, auto: false}` for every conditional (the `auto: false` also stops incarnon defaults from reasserting). Each scenario reports both passes.
 
-**How**: `features.py` indexes the CSV per weapon. For each positive stat, if it appears in the weapon's Best or Second tier, it counts toward the bonus. Bonus = 0, 50, 150, or 300 based on 0, 1, 2, or 3 matching stats.
+### 5. Incarnon builds sim Incarnon Form
 
-### 4. Market rules before model
+The site's fire-mode dropdown has no DOM headlessly — `getCurrentSelectedFireModeName` always returns `fire_modes[0]`. The bot sends `fireMode: "Incarnon Form"` when the build's `incarnon.evolution_1_active` is true (that's the number underframe.site displays); the runner overrides the mode, labels it in the embed, and falls back with a warning if the weapon lacks the mode.
 
-**Why**: The model was trained on 3p1n listings (73% of data). It doesn't learn that 2p0n is worthless — it never sees enough examples. Hard rules prevent the model from hallucinating prices for invalid configurations.
+### 6. External buffs are synced, not dropped
 
-**How**: Pattern-based routing in `inference.py`:
-- 2p0n / 3p0n → trash floor (no negative = no buyer)
-- 2p1n → model only for ~40 weapons where median 2p1n price > 500p
-- 3p1n → model, with trash floor as lower bound
+Builds carry `externalBuffs` (External Serration, Nourish) and `externalStatuses` (primed statuses Condition Overload counts). The site reads these from `AppState`, not the build object — the runner mirrors the site's build-load sync so they aren't silently dropped.
 
-### 5. Grade percentages as features over raw stat values
+### 7. Community builds only
 
-**Why**: Raw stat values are meaningless across weapons — 120% crit damage on Torid means something very different from 120% on Vulkar. Grades normalize by disposition, base value, and bonus/malus, making them comparable.
+The generated/heuristic fallback build was removed (2026-09-28): verdicts are only ever against underframe.site community builds. No community build → sim skipped with "No community build for {weapon} on underframe.site — DPS appraisal skipped." The default build is the first trusted build in bundle order; the dropdown (≤25 builds) covers the rest.
 
-**How**: `grading.py` computes `grade_pct = (|normalized_value| / expected - 1.0) * 100`. The expected value accounts for the weapon's disposition and the pattern's bonus/malus multiplier. A grade of +5% means the stat is 5% above expected — regardless of weapon.
+### 8. Riven conversion to site fractions
 
-### 6. Negative weight features
+The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` — not card values. Conversion: percent stats ÷100, non-percent as-is, faction stats x1.32 → v−1 (or ÷100 when ≥3). The disposition used is the OCR'd weapon's, never the family build's (Sobek 1.33 ≠ Kuva Sobek 0.8).
 
-**Why**: Not all negative stats are equal. -critical_chance on a Phenmor (0% base CC) is harmless — maybe even desirable. -critical_damage on Torid kills the riven. The model needs to know which negatives are deal-breakers.
+### 9. Faction rivens get per-faction scenarios
 
-**How**: Five features derived from `stat_weights.json`:
-- `neg_weight` (0-10): Universal severity of the negative stat
-- `neg_kills_riven`: Neg weight ≥ 9 AND not a weapon-specific exception AND not in CSV best-neg tier
-- `neg_good_for_weapon`: Neg IS in the weapon's CSV best negative tier (community-preferred negative)
-- `neg_impact`: Interaction term — `neg_weight` scaled by how many positives match CSV best tiers (a bad neg only matters when the positives are worth protecting)
-- `neg_is_harmless`: stat_weights `harmless` flag (Impact, Zoom, Finisher damage)
+`Damage vs. Corpus` contributes zero vs the Grineer dummy. Faction rivens run the default Grineer scenario plus one per distinct faction stat, each on the site's own preset scaled to SP level 145 — the verdict field names the scenario.
 
-Weapon-specific exceptions: Felarx, Phenmor, and Laetum have 0% base critical chance — `-critical_chance` is irrelevant for them and does NOT kill the riven.
+### 10. Whitelist fails closed
 
-### 7. Dual-source training data
-
-**Why**: `backup.db` (forum listings) provides volume; `marketbot.db` (live buyout scans) provides high-end coverage. Using both gives the model better range across the price spectrum.
-
-**How**: backup.db data filtered by `blacklist.txt` (2,472 certified traders); marketbot.db filtered by `blackList(1).txt` (2,350 certified traders, 256 overlap). Marketbot data only used for listings ≥2,000 platinum to focus on high-end signal.
-
-### 8. Grade-based price adjustment
-
-**Why**: The model treats grade percentages as continuous — a B vs B+ difference produces a price delta even though buyers don't differentiate mid-range grades. Only extremes matter: triple-A unlocks god-roll premium, C- or worse drags price down.
-
-**How**: `_compute_grade_multiplier()` in inference.py applies post-model corrections:
-- Triple A (all 3 positives ≥ A-): ×1.30 boost
-- Quad A (triple A + neg ≥ A-): ×1.50 cumulative
-- Each positive C- or worse: ×0.82 penalty (stacks, floors at ×0.40)
-- Negative C- or worse: ×0.90 milder penalty
-
-### 9. Dead stat filtering in grades
-
-**Why**: An A-grade on a dead stat (status_duration, zoom, impact, etc.) shouldn't unlock triple-A pricing. A Torid CC/MS/SD with all A's is a 2-stat riven, not a god roll — SD does nothing on beam weapons.
-
-**How**: Stats with `positive_weight: 0` in stat_weights.json are excluded from grade multiplier calculations. They don't count toward triple-A, and their bad grades don't penalize. 19 stats are classified as dead (positive_weight=0): slide crit, IPS damage types, faction damage, status duration, ammo, magazine, reload, punch through, projectile speed, recoil, zoom, combo duration, finisher, heavy efficiency, combo count chance.
-
-### 10. User whitelist for bot access
-
-**Why**: The bot runs on a shared Discord server. Not everyone should have access to the pricing model.
-
-**How**: `data/allowed_users.json` contains a `user_ids` array. Every slash command and context menu action checks `_is_allowed()` before executing. Unauthorized users get a silent ephemeral "Not authorized." response. No crash, no log spam.
-
-### 11. Price check logging
-
-**Why**: Every PC command produces valuable data — weapon, stats, predicted price, pricing path. Without logging, this data is thrown away after the embed is sent.
-
-**How**: `collected_db.insert_price_check()` writes a row to the `price_checks` table in `user_collected.db` for every `/price image`, `/price wfm`, and `Beta Test Price` invocation. Fields include weapon, all stats, predicted price, confidence bounds, pricing path (`via`), WFM listed price + seller (for wfm source). Fire-and-forget — errors are silently caught.
-
-### 12. Flex/meme price filtering
-
-**Why**: Sellers post joke prices (99,999, 66,666, 80,085, 69,420, etc.) that aren't real transactions. Training on them teaches the model that these are valid prices, poisoning high-end predictions.
-
-**How**: Any listing strictly above 50,000p is checked for: repeating digits (55555, 77777, etc.), known meme numbers (69420, 80085, 42069), and 5-digit all-same-digit patterns. Real prices above 50k that don't match these patterns are kept. This doubled high-end R² from 0.257 to 0.584.
-
-## Model Architecture
-
-| Parameter | Value |
-|---|---|
-| Algorithm | XGBoost (gbtree) |
-| Objective | reg:squarederror on log1p(price) |
-| Trees | 1,544 (best iteration, early stopping at 50 rounds) |
-| Max depth | 8 |
-| Learning rate | 0.05 (baked into leaf values) |
-| Features | 29 numeric + 3 categorical = 32 total |
-| Missing handling | Native (NaN-aware splits) |
-| Base score | 6.933 (mean log1p price in training data) |
-
-### Model Performance
-
-| Metric | Value |
-|---|---|
-| R² | 0.645 |
-| MAE | 1,034 platinum |
-| RMSE | 3,627 platinum |
-| RMSE (log) | 0.716 |
-| Within ±10% | 26% |
-| Within ±20% | 40.5% |
-| Within ±50% | 68.2% |
-| Training rows | 60,934 |
-| Test rows | 15,234 |
-
-### Top Features by Gain
-
-| Feature | Gain | Role |
-|---|---|---|
-| pattern | 126 | Structural (2p1n vs 3p1n) |
-| has_neg | 74 | Structural (neg presence) |
-| neg_kills_riven | 44 | Negative severity |
-| is_collector_roll | 40 | cc+cd+ms trinity |
-| weapon | 38 | Weapon identity |
-
-### Tree Encoding
-
-Each tree in `model_formula.py` is a flat list where index = node ID:
-
-```
-Node types:
-  [-1, leaf_value]                          # Leaf node
-  [feat_idx, threshold, yes, no]            # Split (missing → yes)
-  [feat_idx, threshold, yes, no, missing]   # Split (missing ≠ yes)
-
-Threshold types:
-  float     → numeric split: go yes if val < threshold
-  tuple     → categorical split: go yes if int(val) in threshold
-```
+Every command and context menu checks `data/allowed_users.json` (`user_ids` array). Missing or corrupt file → empty set → deny. `/auth` is owner-only (`OWNERUID` from .env). Unauthorized users get a silent ephemeral "Not authorized." — no crash, no log spam.
 
 ## Data Files
 
 | File | Role | Freshness |
 |---|---|---|
-| `data/model.json` | Trained XGBoost model | Static (retrain) |
-| `data/feature_config.json` | Feature list, category encodings, metrics | Static (retrain) |
-| `data/trash_cache.json` | Weapon trash prices from wf.m API | 48h TTL |
-| `data/dispo.json` | Weapon dispositions (0.50-1.55) | Manual update |
+| `data/allowed_users.json` | Discord user ID whitelist (fail closed) | Manual (`/auth`) |
+| `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
+| `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp | 1h version re-check, stale-assets fallback (gitignored) |
+| `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
+| `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
-| `data/stat_weights.json` | Universal stat weight multipliers + harmless flags | Static |
-| `data/market_stats.json` | Per-weapon market volume & price ceiling | Static (retrain) |
+| `data/stat_weights.json` | Stat weights + harmless flags (grade/dead-stat logic) | Static |
 | `data/Rolls & Resources - Rolls(1).csv` | Community best-stat guide per weapon | Manual update |
-| `data/blacklist.txt` | Trusted trader allowlist (backup.db, 2,472 names) | Manual update |
-| `data/blackList(1).txt` | Trusted trader allowlist (marketbot.db, 2,350 names) | Manual update |
-| `data/backup.db` | Source riven database — forum listings (~6.5M rows) | Static snapshot |
-| `data/marketbot.db` | Source riven database — live buyout scans | Static snapshot |
-| `data/user_collected.db` | User OCR submissions with valuations + price check logs | Append-only at runtime |
-| `data/weapon_popularity.json` | Per-weapon rolled riven counts (6.47M listings) | Regenerate on data refresh |
-| `data/allowed_users.json` | Discord user ID whitelist for bot access | Manual update |
-| `data/training.parquet` | Clean combined training data | Regenerate on retrain |
-| `data/features.parquet` | Feature matrix for training | Regenerate on retrain |
-| `data/test_backup.parquet` | 5% holdout from backup.db | Regenerate on retrain |
-| `data/test_marketbot.parquet` | 10% holdout from marketbot.db | Regenerate on retrain |
+| `data/.env` | `DISCORD_TOKEN`, `OWNERUID` | Manual (gitignored, never commit) |
 
 ## External Dependencies
 
-| Service | Purpose | Rate Limit |
+| Service | Purpose | Notes |
 |---|---|---|
-| warframe.market API | Trash floor prices + WFM auction lookup | 10 req/min (we obey 6s delay) |
+| underframe.site `/api/data` + `/api/version` | Build/mod database + sim assets | Cold-cache first run downloads ~6MB |
 | Discord API | Bot gateway | Standard bot limits |
-| RapidOCR | ONNX-based OCR engine (no GPU, no PyTorch) | N/A (local) |
-| EasyOCR | PyTorch fallback if RapidOCR unavailable | N/A (local) |
+| RapidOCR / PaddleOCR / EasyOCR | Local OCR engines (fallback chain) | N/A (local) |
 
 ## Discord Bot Commands
 
 | Command | Type | Description |
 |---|---|---|
-| `/price weapon stats` | Slash | Predict price from weapon + stats text |
-| `/price image <attachment> [url] [invisible]` | Slash subcommand | OCR screenshot or URL → predict |
-| `/price wfm <link> [invisible]` | Slash subcommand | Fetch WFM auction → predict vs listed |
-| `/stats [invisible]` | Slash | Model statistics |
-| `Beta Test Price` | Context menu | Right-click riven screenshot → OCR + predict |
+| `/appraise <image\|url> [invisible]` | Slash | OCR → grades → DPS slot sweep vs underframe.site community builds |
+| `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
+| `/auth <list\|add\|remove> [user_id]` | Slash | Owner-only whitelist management |
+| `/stats [invisible]` | Slash | Submission stats (total, needs review, unique users) |
+| `Price Check Riven` | Context menu | Right-click riven screenshot → OCR → grades + valuation modal |
 
-All commands accept `invisible: bool = True` (defaults to ephemeral response). All commands are gated behind `data/allowed_users.json` — unauthorized users receive a silent rejection.
+All commands default `invisible=True` (ephemeral). All are gated behind `data/allowed_users.json`; unauthorized users receive a silent rejection.
