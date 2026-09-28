@@ -379,11 +379,32 @@ def merge_wrapped_stat_lines(texts: list) -> list:
             continue
 
         stat_match = STAT_LINE_RE.match(line)
-        if stat_match and (
-            stat_match.group("sign")
-            or stat_match.group("prefix")
-            or stat_match.group("unit")
-        ):
+        is_stat_line = bool(
+            stat_match
+            and (
+                stat_match.group("sign")
+                or stat_match.group("prefix")
+                or stat_match.group("unit")
+            )
+        )
+        stat_name = (stat_match.group("name") or "") if stat_match else ""
+
+        # Value/name split with the name box ABOVE the value box: the
+        # engine can split one stat into two boxes whose y-centers swap
+        # ("Slash" sorts above "-64.1%"). A nameless value line adopts a
+        # name-only fragment directly above it -> "-64.1% Slash".
+        if is_stat_line and not re.search(r"[A-Za-z]", stat_name) and merged:
+            prev = merged[-1]
+            if (
+                not re.search(r"[0-9+\-]", prev)
+                and len(re.sub(r"[^A-Za-z]", "", prev)) >= 2
+                and _resolve_stat_name(prev) is not None
+            ):
+                merged[-1] = f"{line} {prev}"
+                i += 1
+                continue
+
+        if is_stat_line:
             j = i + 1
             merged_count = 0
             while j < len(texts) and merged_count < 1:
@@ -400,6 +421,25 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                 # Single chars ("F", "@") and digits-only are OCR noise.
                 if len(re.sub(r"[^A-Za-z]", "", next_line)) < 2:
                     break
+                # If the fragment is actually the name of a nameless
+                # value line directly below, it belongs to that line —
+                # the adoption logic above will attach it there.
+                if j + 1 < len(texts):
+                    following_match = STAT_LINE_RE.match(
+                        normalize_stat_text(texts[j + 1])
+                    )
+                    if (
+                        following_match
+                        and (
+                            following_match.group("sign")
+                            or following_match.group("prefix")
+                            or following_match.group("unit")
+                        )
+                        and not re.search(
+                            r"[A-Za-z]", following_match.group("name") or ""
+                        )
+                    ):
+                        break
                 line = f"{line} {next_line}"
                 merged_count += 1
                 j += 1
@@ -703,6 +743,24 @@ def find_explicit_weapon_mentions(texts, weapon_names, max_candidates=5):
             continue
         normalized_line = _normalize_for_match(stripped)
 
+        # Token ranges in the normalized line. Substring matches must align
+        # to token boundaries — otherwise short weapons ("Bo") match inside
+        # longer words (a wrapped stat-name fragment like "Bows)").
+        token_starts = set()
+        token_ends = set()
+        cursor = 0
+        for tok in line_tokens:
+            tok_norm = _normalize_for_match(tok)
+            if not tok_norm:
+                continue
+            idx = normalized_line.find(tok_norm, cursor)
+            if idx < 0:
+                token_starts = None
+                break
+            token_starts.add(idx)
+            token_ends.add(idx + len(tok_norm))
+            cursor = idx + len(tok_norm)
+
         # Substring matches
         substring_matches = []
         for wname in weapon_names:
@@ -719,6 +777,10 @@ def find_explicit_weapon_mentions(texts, weapon_names, max_candidates=5):
             best_len = max(length for pos, length, _n in substring_matches if pos == best_pos)
             for match_idx, _len, wname in substring_matches:
                 if match_idx != best_pos or _len != best_len:
+                    continue
+                if token_starts is not None and not (
+                    match_idx in token_starts and match_idx + _len in token_ends
+                ):
                     continue
                 base_score = 3.0
                 if match_idx == 0:

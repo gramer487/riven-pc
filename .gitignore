@@ -20,6 +20,10 @@ data/export_weapons_cache.json
 data/dict_en_cache.json
 data/live_dispo.json
 
+# ── Underframe simulation assets ──
+data/underframe_assets/
+data/underframe_data.json
+
 # ── Python ──
 __pycache__/
 *.pyc

@@ -1,0 +1,434 @@
+"""Riven DPS appraisal via underframe.site's simulation pipeline.
+
+Converts an OCR'd riven into the site's stored-value format, fetches and
+caches the site's script.js + wasm simulator, and runs the slot sweep in
+a Node subprocess (src/sim_runner.js). Separate from underframe.py:
+different lifecycle (binary assets, subprocess, OCR coupling vs. a cheap
+cached dict lookup).
+"""
+
+import json
+import logging
+import os
+import subprocess
+import time
+from pathlib import Path
+
+import requests
+
+import underframe
+
+logger = logging.getLogger(__name__)
+
+# --- constants ---------------------------------------------------------
+
+ASSET_DIR = Path(__file__).parent.parent / "data" / "underframe_assets"
+VERSION_FILE = ASSET_DIR / "version.json"
+VERSION_TTL = 3600  # re-check the deploy version hourly
+VERSION_URL = "https://www.underframe.site/api/version"
+ASSET_URLS = {
+    "script.js": "https://www.underframe.site/static/script.js",
+    "dps_calculator.js": "https://www.underframe.site/static/dps_calculator.js",
+    "dps_calculator.wasm": "https://www.underframe.site/static/dps_calculator.wasm",
+}
+
+SAMPLES = 20
+SEED_BASE = 20260924  # fixed so the same riven grades identically every time
+SIM_TIMEOUT = 120
+SIM_RUNNER = Path(__file__).parent / "sim_runner.js"
+
+# OCR api_name -> site riven-stat name ("damage" is type-dependent, see
+# _map_stat). Validated against the cached riven_stats tables at import.
+STAT_NAME_MAP = {
+    "damage": "BaseDamage",
+    "multishot": "Multishot",
+    "critical_chance": "Critical Chance",
+    "critical_damage": "Critical Damage",
+    "status_chance": "Status Chance",
+    "status_duration": "Status Duration",
+    "fire_rate_/_attack_speed": "Fire Rate/Attack Speed",
+    "cold_damage": "ColdDamage",
+    "electric_damage": "ElectricityDamage",
+    "heat_damage": "HeatDamage",
+    "toxin_damage": "ToxinDamage",
+    "impact_damage": "ImpactDamage",
+    "puncture_damage": "PunctureDamage",
+    "slash_damage": "SlashDamage",
+    "damage_vs_corpus": "Damage vs.Corpus",
+    "damage_vs_grineer": "Damage vs.Grineer",
+    "damage_vs_infested": "Damage vs.Infested",
+    "corpus": "Damage vs.Corpus",
+    "grineer": "Damage vs.Grineer",
+    "infested": "Damage vs.Infested",
+    "damagetocorpus": "Damage vs.Corpus",
+    "damagetogrineer": "Damage vs.Grineer",
+    "damagetoinfested": "Damage vs.Infested",
+    "magazine_capacity": "Magazine Capacity",
+    "reload_speed": "Reload Speed",
+    "projectile_speed": "Projectile Speed",
+    "punch_through": "Punch Through",
+    "recoil": "Recoil",
+    "weapon_recoil": "Recoil",
+    "zoom": "Zoom",
+    "range": "Range",
+    "combo_duration": "Combo Duration",
+    "initial_combo": "Initial Combo",
+    "heavy_attack_efficiency": "Heavy Attack Efficiency",
+    "chance_to_gain_extra_combo_count": "AdditionalCombo CountChance",
+    "finisher_damage": "FinisherDamage",
+}
+
+# Stats whose card values carry a unit (meters, seconds, flat count)
+# instead of a percent — stored as-is, not divided by 100.
+NON_PERCENT_STATS = {"punch_through", "range", "combo_duration", "initial_combo"}
+
+# Stats printed as either "x1.32" (multiplier) or "+32%". Values in
+# (1, 3) are multipliers -> fraction = v - 1; values >= 3 are percents.
+FACTION_STATS = {
+    "damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested",
+    "corpus", "grineer", "infested",
+    "damagetocorpus", "damagetogrineer", "damagetoinfested",
+}
+
+
+class SimError(RuntimeError):
+    """A failed simulation run, with the runner's failure stage."""
+
+    def __init__(self, stage: str, detail: str):
+        super().__init__(f"[{stage}] {detail}")
+        self.stage = stage
+        self.detail = detail
+
+
+# --- riven conversion --------------------------------------------------
+
+def _riven_type(weapon: str) -> str | None:
+    """Mirror of the site's getRivenTypeForWeapon (script.js L368)."""
+    data = underframe.get_data()
+    w = next((x for x in data.get("weapons", []) if x.get("name") == weapon), None)
+    if w is None:
+        return None
+    riven_type = w.get("type")
+    if riven_type in ("Primary", "Secondary"):
+        if w.get("subtype") == "Shotgun":
+            return "Shotgun"
+        if riven_type == "Secondary" or (riven_type == "Primary" and w.get("is_modular")):
+            return "Pistol"
+        return "Rifle"
+    return riven_type
+
+
+def _map_stat(api_name: str, riven_type: str) -> str | None:
+    """OCR api_name -> site riven-stat name, or None if unknown."""
+    if api_name == "damage":
+        return "Melee Damage" if riven_type == "Melee" else "BaseDamage"
+    return STAT_NAME_MAP.get(api_name)
+
+
+def _stored_value(card_value, api_name: str, is_negative: bool, dispo: float, rank: int) -> float:
+    """Convert a card value to the site's stored riven fraction.
+
+    stored = signed_fraction / (disposition * (rank+1)/9)
+      percent stat           : ±magnitude / 100
+      non-percent stat       : ±magnitude           ("2.7m", "8.1s", flat)
+      faction stat, v >= 3   : ±v / 100             (printed "+32%")
+      faction stat, 1 < v < 3: ±(v - 1)             (printed "x1.32")
+    """
+    v = abs(float(card_value))
+    if api_name in FACTION_STATS:
+        fraction = v / 100.0 if v >= 3 else (v - 1.0 if v > 1 else 0.0)
+    elif api_name in NON_PERCENT_STATS:
+        fraction = v
+    else:
+        fraction = v / 100.0
+    if is_negative:
+        fraction = -fraction
+    return round(fraction / (dispo * (rank + 1) / 9.0), 6)
+
+
+def build_riven_mod(weapon: str, ocr_result: dict) -> tuple[dict | None, list[str]]:
+    """Build the site-format riven entry from an OCR result.
+
+    Returns (riven, warnings); riven is None when no stat survived
+    conversion. Sign comes from the OCR bucket: positives are bonuses,
+    the negative entry is a curse. This is correct for recoil too —
+    ocr.py buckets a "+recoil" curse into `negative` and a "-recoil"
+    bonus into `positives`, and the site stores recoil inverted, so the
+    two inversions cancel.
+    """
+    data = underframe.get_data()
+    dispo = data.get("weapon_dispositions", {}).get(weapon)
+    warnings: list[str] = []
+    if dispo is None:
+        warnings.append(f"{weapon} has no listed riven disposition — assuming 0.5.")
+        dispo = 0.5
+    try:
+        rank = int(ocr_result.get("mod_rank") or 8)
+    except (TypeError, ValueError):
+        rank = 8
+    rank = max(0, min(8, rank))
+
+    riven_type = _riven_type(weapon)
+    known = data.get("riven_stats", {}).get(riven_type or "", [])
+
+    stats: list[dict] = []
+    entries = [("pos", e) for e in ocr_result.get("positives") or []]
+    neg = ocr_result.get("negative")
+    if neg:
+        entries.append(("neg", neg))
+
+    for bucket, entry in entries:
+        api_name = entry.get("api_name")
+        if not api_name:
+            warnings.append("A riven stat could not be identified and was skipped.")
+            continue
+        site_name = _map_stat(api_name, riven_type)
+        if site_name is None:
+            warnings.append(f'Unrecognized stat "{api_name}" was skipped.')
+            continue
+        if site_name not in known:
+            warnings.append(f'"{site_name}" cannot roll on {riven_type or weapon} rivens — skipped.')
+            continue
+        value = entry.get("value")
+        if value is None:
+            warnings.append(f'"{site_name}" had no readable value and was skipped.')
+            continue
+        stats.append({
+            "name": site_name,
+            "value": _stored_value(value, api_name, bucket == "neg", dispo, rank),
+        })
+
+    if not stats:
+        return None, warnings
+
+    return {
+        "isRiven": True,
+        "name": f"{weapon} Riven Mod",
+        "family": underframe._riven_core(weapon),
+        "modType": "Riven",
+        "disposition": dispo,
+        "rank": rank,
+        "stats": stats,
+    }, warnings
+
+
+# --- assets ------------------------------------------------------------
+
+def ensure_assets(force: bool = False) -> None:
+    """Download the site's script.js + wasm, keyed by the deploy version.
+
+    Stale assets from the same deploy stay usable on fetch failure; a
+    cold cache with no assets raises RuntimeError with a friendly note.
+    On a version change the mod DB is refreshed too (same deploy).
+    """
+    ASSET_DIR.mkdir(parents=True, exist_ok=True)
+    cached = {}
+    if VERSION_FILE.exists():
+        try:
+            cached = json.loads(VERSION_FILE.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            cached = {}
+
+    assets_present = all((ASSET_DIR / name).exists() for name in ASSET_URLS)
+    if (
+        not force
+        and cached
+        and assets_present
+        and time.time() - VERSION_FILE.stat().st_mtime < VERSION_TTL
+    ):
+        return  # fresh within TTL — no network needed
+
+    try:
+        version = requests.get(VERSION_URL, timeout=30).json().get("version")
+    except Exception:
+        version = None
+    if version is None:
+        if assets_present:
+            logger.warning("Could not check underframe deploy version — using cached assets")
+            return
+        raise RuntimeError(
+            "Could not reach underframe.site to download simulation assets — "
+            "please try again in a moment."
+        ) from None
+
+    version_changed = cached.get("version") not in (None, version)
+    if not force and not version_changed and assets_present:
+        VERSION_FILE.write_text(
+            json.dumps({"version": version, "fetched": time.time()}), encoding="utf-8"
+        )
+        return  # same deploy — just refresh the TTL stamp
+
+    for name, url in ASSET_URLS.items():
+        logger.info("Downloading %s ...", name)
+        resp = requests.get(url, timeout=120)
+        resp.raise_for_status()
+        tmp = ASSET_DIR / (name + ".tmp")
+        tmp.write_bytes(resp.content)
+        os.replace(tmp, ASSET_DIR / name)
+
+    VERSION_FILE.write_text(
+        json.dumps({"version": version, "fetched": time.time()}), encoding="utf-8"
+    )
+
+    if version_changed:
+        underframe._data = None
+        underframe.get_data(force_refresh=True)
+
+
+# --- simulation --------------------------------------------------------
+
+def run_sim(request: dict, timeout: int = SIM_TIMEOUT) -> dict:
+    """Run the Node slot sweep on a request; raise SimError on failure."""
+    try:
+        proc = subprocess.run(
+            ["node", str(SIM_RUNNER)],
+            input=json.dumps(request),
+            capture_output=True,
+            timeout=timeout,
+            text=True,
+            encoding="utf-8",
+        )
+    except FileNotFoundError:
+        raise SimError(
+            "boot", "Node.js is not installed on this machine — cannot run the DPS simulation."
+        ) from None
+    except subprocess.TimeoutExpired:
+        raise SimError("timeout", f"The simulation exceeded {timeout} seconds.") from None
+
+    if proc.returncode != 0:
+        try:
+            err = json.loads(proc.stdout or "{}")
+        except json.JSONDecodeError:
+            err = {}
+        if isinstance(err, dict) and err.get("stage"):
+            raise SimError(err["stage"], err.get("error") or "Unknown simulation error")
+        tail = (proc.stderr or "").strip()[-500:]
+        raise SimError("boot", tail or f"Runner exited with code {proc.returncode}.")
+
+    try:
+        result = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        raise SimError("boot", "The simulation runner produced invalid output.") from None
+
+    if not isinstance(result, dict) or not result.get("ok"):
+        raise SimError(
+            result.get("stage") if isinstance(result, dict) else "boot",
+            result.get("error") if isinstance(result, dict) else "Invalid runner output",
+        )
+    return result
+
+
+def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
+             build: dict | None = None) -> dict:
+    """Single entry point for the bot: OCR result -> slot-sweep verdicts.
+
+    build=None runs the default build (trusted/family/heuristic);
+    otherwise the given build is simulated. Returns {"ok": True,
+    build_title, build_source, riven_type, scenarios, warnings,
+    missing_mods, timing_ms} or {"ok": False, reason, detail}.
+    """
+    if build is None:
+        build = underframe.get_default_build(weapon)
+    if build is None:
+        return {
+            "ok": False,
+            "reason": "no_build",
+            "detail": f"No default build is available for {weapon}.",
+        }
+
+    riven, warnings = build_riven_mod(weapon, ocr_result)
+    if riven is None:
+        return {
+            "ok": False,
+            "reason": "no_stats",
+            "detail": "None of the riven's stats could be read.",
+            "warnings": warnings,
+        }
+
+    if build.get("name"):
+        build_source = "family" if build.get("itemName") != weapon else "trusted"
+        build_title = build["name"]
+    else:
+        build_source = "heuristic"
+        build_title = f"{weapon} — generated build"
+
+    try:
+        ensure_assets()
+    except (RuntimeError, requests.RequestException) as exc:
+        return {
+            "ok": False,
+            "reason": "sim_error",
+            "detail": str(exc),
+            "warnings": warnings,
+        }
+
+    request = {
+        "apiDataPath": str(underframe.CACHE_FILE),
+        "scriptPath": str(ASSET_DIR / "script.js"),
+        "wasmJsPath": str(ASSET_DIR / "dps_calculator.js"),
+        "wasmPath": str(ASSET_DIR / "dps_calculator.wasm"),
+        "weapon": weapon,
+        "samples": samples,
+        "seedBase": SEED_BASE,
+        "build": build,
+        "buildTitle": build_title,
+        "buildSource": build_source,
+        "riven": riven,
+    }
+    try:
+        result = run_sim(request)
+    except SimError as exc:
+        return {
+            "ok": False,
+            "reason": "sim_error",
+            "detail": exc.detail,
+            "warnings": warnings,
+        }
+
+    warnings += result.get("warnings") or []
+    for scenario in result.get("scenarios") or []:
+        cv = scenario.get("baseline", {}).get("cvPct")
+        if cv is not None and cv < 0.5:
+            warnings.append(
+                f"The {scenario.get('label') or scenario.get('faction')} dummy dies almost "
+                "instantly to this build (0% sample variance) — treat slot deltas there as rough."
+            )
+    py_type = _riven_type(weapon)
+    if py_type and result.get("rivenType") and result["rivenType"] != py_type:
+        warnings.append(
+            f"Runner and Python disagree on the riven type "
+            f"({result['rivenType']} vs {py_type})."
+        )
+
+    return {
+        "ok": True,
+        "build_title": build_title,
+        "build_weapon": build.get("itemName"),
+        "build_source": build_source,
+        "riven_type": result.get("rivenType"),
+        "scenarios": result.get("scenarios") or [],
+        "warnings": warnings,
+        "missing_mods": result.get("missingMods") or [],
+        "timing_ms": result.get("timingMs"),
+    }
+
+
+def _validate_stat_map() -> None:
+    """Warn at import if any mapped name is absent from the stat tables."""
+    if not underframe.CACHE_FILE.exists():
+        return  # first boot — per-type validation at runtime instead
+    try:
+        with open(underframe.CACHE_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        union = {n for table in data.get("riven_stats", {}).values() for n in table}
+        for api_name, site_name in STAT_NAME_MAP.items():
+            if site_name not in union:
+                logger.warning(
+                    "STAT_NAME_MAP %s -> %r not in the riven_stats tables",
+                    api_name, site_name,
+                )
+    except Exception:
+        logger.warning("Could not validate STAT_NAME_MAP against cached data", exc_info=True)
+
+
+_validate_stat_map()
