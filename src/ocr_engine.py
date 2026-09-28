@@ -187,7 +187,7 @@ class PaddleOCRReader:
 
 
 class RapidOCRReader:
-    """Wrapper for rapidocr_onnxruntime.RapidOCR — normalizes output format."""
+    """Wrapper for rapidocr 2.x/3.x RapidOCR — normalizes output format."""
     def __init__(self, engine: Any):
         self._engine = engine
 
@@ -195,6 +195,21 @@ class RapidOCRReader:
         raw_results = self._engine(image_path)
         if isinstance(raw_results, tuple) and raw_results:
             raw_results = raw_results[0]
+        # 3.x returns a RapidOCROutput object with boxes/txts/scores attrs
+        # (2.x returned a list of [box, txt, score]); convert to the list
+        # of dicts that normalize_ocr_results' rapidocr branch expects.
+        boxes = getattr(raw_results, "boxes", None)
+        txts = getattr(raw_results, "txts", None)
+        if boxes is not None and txts is not None:
+            scores = getattr(raw_results, "scores", None) or [0.0] * len(txts)
+            raw_results = [
+                {
+                    "box": box.tolist() if hasattr(box, "tolist") else box,
+                    "txt": txt,
+                    "score": score,
+                }
+                for box, txt, score in zip(boxes, txts, scores)
+            ]
         return normalize_ocr_results(raw_results)
 
 
@@ -213,18 +228,23 @@ def build_reader(models_dir: Optional[Path] = None):
     os.environ.setdefault("PADDLE_PDX_CACHE_HOME", str(models_dir / "paddlex_cache"))
     os.environ.setdefault("PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK", "True")
 
-    # 1. Try RapidOCR first (fast, ONNX-based, already installed)
-    try:
-        from rapidocr_onnxruntime import RapidOCR
-    except ImportError:
-        logger.info("RapidOCR is not installed; trying PaddleOCR.")
-    else:
+    # 1. Try RapidOCR first (fast, ONNX-based, already installed).
+    #    rapidocr 3.x ships as package `rapidocr`; 2.x used `rapidocr_onnxruntime`.
+    rapidocr_imported = False
+    for module_name in ("rapidocr", "rapidocr_onnxruntime"):
         try:
-            engine = RapidOCR()
-            logger.info("OCR engine: RapidOCR (ONNX)")
+            mod = importlib.import_module(module_name)
+            rapidocr_imported = True
+        except ImportError:
+            continue
+        try:
+            engine = mod.RapidOCR()
+            logger.info("OCR engine: RapidOCR (ONNX, %s)", module_name)
             return RapidOCRReader(engine)
         except Exception:
             logger.exception("RapidOCR backend failed during initialization.")
+    if not rapidocr_imported:
+        logger.info("RapidOCR is not installed; trying PaddleOCR.")
 
     # 2. Try PaddleOCR (heavier but more accurate)
     try:

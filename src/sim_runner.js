@@ -80,10 +80,14 @@ function installShim() {
     globalThis.document = document;
     globalThis.window = globalThis;
     globalThis.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
-    globalThis.navigator = {
-        userAgent: 'NodeHeadless', platform: 'Node', language: 'en-US',
-        clipboard: { writeText() { return Promise.resolve(); } }
-    };
+    // Node 21+ ships a getter-only `navigator` global — must defineProperty, not assign
+    Object.defineProperty(globalThis, 'navigator', {
+        value: {
+            userAgent: 'NodeHeadless', platform: 'Node', language: 'en-US',
+            clipboard: { writeText() { return Promise.resolve(); } }
+        },
+        configurable: true, writable: true
+    });
     globalThis.location = {
         href: 'https://www.underframe.site/', hostname: 'www.underframe.site',
         origin: 'https://www.underframe.site', pathname: '/', search: '', hash: '',
@@ -196,10 +200,27 @@ const COMPUTE_SRC = `
             return null;
         };
 
+        // The site's getEnemyConfig() at default UI state always sends the full
+        // shape below. A bare ENEMY_PRESET_DEFAULTS copy would sanitize to
+        // attenuationStatusCap 0 — the wasm reads that as "zero statuses may be
+        // applied", which disables all procs: no Condition Overload, no viral,
+        // no DoTs (verified: 245k DPS vs 8.4k on the Dual Ichor trusted build).
+        const defaultEnemyConfig = Object.assign({}, ENEMY_PRESET_DEFAULTS, {
+            headshotMultiplier: 3,
+            isHeadshot: false,
+            headshotAccuracy: 1.0,
+            headCritEnabled: false,
+            headCritMultiplier: 2,
+            damageResistanceMultiplier: 1,
+            attenuationEnabled: false,
+            attenuationMdpt: 0,
+            attenuationMdps: 0,
+            attenuationStatusCap: -1
+        });
         const scenarios = [];
         scenarios.push({
             label: 'Default Grineer Dummy', faction: 'Grineer', presetName: null,
-            enemyConfig: Object.assign({}, ENEMY_PRESET_DEFAULTS)
+            enemyConfig: defaultEnemyConfig
         });
         if (riven && Array.isArray(riven.stats)) {
             const seenFactions = new Set(['grineer']);
@@ -222,7 +243,9 @@ const COMPUTE_SRC = `
                     steelPath: true,
                     eximus: false
                 });
-                const enemyConfig = Object.assign({}, ENEMY_PRESET_DEFAULTS, scaled, { faction: found.preset.faction });
+                // Preset scenarios keep the site's default headshot/attenuation
+                // UI state; only hp/armor/shields/faction come from the preset.
+                const enemyConfig = Object.assign({}, defaultEnemyConfig, scaled, { faction: found.preset.faction });
                 const dr = Number(found.preset.damage_resistance);
                 if (Number.isFinite(dr)) {
                     enemyConfig.damageResistanceMultiplier = Math.max(0, 1 - dr);
@@ -241,6 +264,37 @@ const COMPUTE_SRC = `
                     label: found.name, faction: found.preset.faction, presetName: found.name,
                     enemyConfig
                 });
+            }
+        }
+
+        // ---- stance combo (mirrors updateStanceComboOptions) ----
+        // The site sims Melee with a real stance combo from its dropdown;
+        // null made the wasm run a stanceless pattern with no stance CO data.
+        let selectedStanceCombo = null;
+        if (build.type === 'Melee') {
+            const stanceContext = getEffectiveStanceContext(build, weaponData);
+            if (stanceContext) {
+                const modeName = getCurrentSelectedFireModeName(build);
+                let combosToShow = [];
+                if (typeof modeName === 'string' && modeName.startsWith('custom:')) {
+                    combosToShow = stanceContext.combos;
+                } else if (modeName === 'Normal Attack') {
+                    const normalComboTypes = ['Neutral', 'Forward', 'Block', 'Forward Block'];
+                    combosToShow = stanceContext.combos.filter(c => normalComboTypes.includes(c.combo));
+                } else if (modeName === 'Slam Attack') {
+                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Slam');
+                } else if (modeName === 'Slide Attack') {
+                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Slide');
+                } else if (modeName === 'Heavy Attack') {
+                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Heavy');
+                }
+                if (combosToShow.length > 0) {
+                    const desired = build.stance && build.stance.combo &&
+                        combosToShow.some(c => c.combo === build.stance.combo)
+                        ? build.stance.combo
+                        : combosToShow[0].combo;
+                    selectedStanceCombo = desired;
+                }
             }
         }
 
@@ -275,6 +329,11 @@ const COMPUTE_SRC = `
         let staticToken = null;
         const runVariant = (variantBuild, scenario) => {
             AppState.activeConditionals = variantBuild.activeConditionals || {};
+            // Mirror site L12380: builds may carry primed statuses (externalStatuses)
+            // that Condition Overload counts; without this sync they were dropped.
+            AppState.externalStatuses = Array.isArray(variantBuild.externalStatuses)
+                ? variantBuild.externalStatuses
+                : [];
             __ENEMY_HOLDER__.config = scenario.enemyConfig;
             const stats = getStatsForBuild(variantBuild);
             const weaponStats = stats.weaponStats;
@@ -291,7 +350,7 @@ const COMPUTE_SRC = `
                     fireModeOverride: null,
                     stanceOverride: null,
                     selectedModeName: modeName,
-                    selectedStanceCombo: null,
+                    selectedStanceCombo: selectedStanceCombo,
                     useAccurateAmmo: computeUseAccurateAmmo(weaponStats, modeName, false),
                     initialCombo: capComboCount(
                         getInitialCombo(variantBuild) + (conditionalStats.initialCombo || 0) +

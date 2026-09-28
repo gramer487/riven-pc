@@ -662,7 +662,7 @@ class BuildSelectView(discord.ui.View):
 
     async def on_timeout(self):
         self.select.disabled = True
-        if self.message is not None:
+        if getattr(self, "message", None) is not None:
             await self.message.edit(view=self)
 
 
