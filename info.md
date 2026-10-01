@@ -43,6 +43,7 @@ riven pc/
 │   ├── collected_db.py           # SQLite schema + queries for user OCR submissions
 │   ├── underframe.py             # underframe.site /api/data cache + community build lookup
 │   ├── underframe_sim.py         # DPS sim driver: assets, riven conversion, Node subprocess
+│   ├── trash_detector.py         # Trash gate: stat-weight scoring + WFM base-value price
 │   ├── sim_runner.js             # Node runner — site's script.js + wasm behind a DOM shim
 │   │
 │   └── legacy pricing (on disk, not wired into the bot; full on main):
@@ -52,13 +53,14 @@ riven pc/
 │
 └── data/                         # ALL data files
     ├── allowed_users.json        # Discord user ID whitelist (fail closed)
+    ├── locked_mods.json          # Mods never offered as riven swaps: bare name = all weapons, {"mod","weapons"} = scoped
     ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
     ├── underframe_assets/        # script.js, dps_calculator.js/wasm, version stamp (gitignored)
     ├── user_collected.db         # User OCR submissions (gitignored)
     ├── dispo.json                # Weapon disposition values
     ├── weapons.json              # Weapon catalogue: URL name, display name, type, incarnon flag
     ├── stat_aliases.json         # Stat abbreviation → API name
-    ├── stat_weights.json         # Stat weights (positive_weight, negative_weight, harmless)
+    ├── stat_weights.json         # Stat weights (positive_weight, negative_weight, harmless) — grading + trash gate
     └── Rolls & Resources - Rolls(1).csv  # Community guide: per-weapon best stats, tiers
 ```
 
@@ -70,12 +72,12 @@ riven pc/
 
 #### `bot.py` — Discord Bot
 - **Size**: ~1,100 lines
-- **Dependencies**: discord.py, requests, ocr, ocr_engine (via ocr), grading, collected_db, underframe, underframe_sim
+- **Dependencies**: discord.py, requests, ocr, ocr_engine (via ocr), grading, collected_db, underframe, underframe_sim, trash_detector
 - **Entry point**: Run with `python bot.py` from `src/`
 - **Executors**: two thread pools — `_executor` (OCR, max_workers=2) and `_sim_executor` (DPS sims, max_workers=2, `thread_name_prefix="sim"`). The sim pool is separate so a slow sweep never queues behind OCR.
 - **Authorization** (`_is_allowed`): reads `data/allowed_users.json` on every command; missing/corrupt file → empty set → **deny**. Unauthorized users get a silent ephemeral "Not authorized." `/auth` is owner-only (`_is_owner` compares `interaction.user.id` to `OWNERUID` from .env; empty OWNERUID denies everyone).
 - **Commands**:
-  - `/appraise <image|url> [invisible]` — OCR → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message.
+  - `/appraise <image|url> [invisible]` — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view.
   - `/gradeimage <image|url> [invisible]` — OCR → grades embed only.
   - `/auth <list|add|remove> [user_id]` — owner-only whitelist management.
   - `/stats [invisible]` — submission stats from `collected_db`.
@@ -125,6 +127,11 @@ riven pc/
 - **`appraise(weapon, ocr_result, *, samples, build=None)`**: THE single entry point for the bot. Builds the riven, scenarios, and request; returns `{ok, build_title, build_source, riven_type, scenarios, warnings, missing_mods, timing_ms}` or `{ok: False, reason: no_build|no_stats|sim_error, detail}`
 - **`build_riven_mod(weapon, ocr_result)`** → (riven | None, warnings): OCR api_name → site riven-stat name via `STAT_NAME_MAP`; `_stored_value` converts card values to site fractions; disposition from the **OCR'd weapon**, rank = `mod_rank` or 8; unknown/unreadable stats → warning + drop; None when nothing survives
 - **Incarnon default (2026-09-28)**: sends `request["fireMode"] = "Incarnon Form"` when `build["incarnon"]["evolution_1_active"]` — the runner falls back gracefully if the weapon lacks that mode
+
+#### `trash_detector.py` — Trash Gate + WFM Base Value
+
+- **`detect_trash(ocr_result)`** → `(is_trash, reasons)`: any bonus with `positive_weight <= 2` or curse with `negative_weight >= 9` (data/stat_weights.json) → trash. api_name → weights-key normalization: unquote + aliases (`damage` → base damage, `initial_combo` → `channeling_damage`, `heavy_attack_efficiency` → `channeling_efficiency`); unmapped stats skipped. Stats with no `negative_weight` can't roll negative → curse check skips them (user decision 2026-10-01).
+- **`fetch_cheapest_online(weapon_display)`** → int|None: warframe.market `/auctions/search?type=riven` sorted price_asc; **online/ingame sellers ONLY** (no offline fallback — offline sellers are usually the cheapest, so the filter is load-bearing); min of buyout/starting price. Display→url name via data/weapons.json (`Ax-52` → `ax_52`), naive fallback otherwise. None on 400/timeout/no online listings — note WFM has no `kuva_sobek` (400), so some variants show no price.
 
 #### `sim_runner.js` — Node Runner
 - **One process per command**, JSON request on stdin → one JSON object on stdout; errors as JSON with exit 1
@@ -263,6 +270,7 @@ python bot.py
 
 | Date | Change |
 |---|---|
+| 2026-10-01 | Trash gate on /appraise: stat-weight scoring (any bonus ≤2 / curse ≥9) skips grades + sim, "worth base value" note + cheapest ONLINE warframe.market listing (offline disregarded), reveal/back buttons. |
 | 2026-09-28 | Pricing removed from the bot (Iceblade crash pivot, 2026-09-24). Removed the generated/heuristic build — community builds only. Two conditional answers per scenario (conditionals on/off). |
 | 2026-09-29 | Incarnon builds sim Incarnon Form (`fireMode` in the runner + `evolution_1_active` gate in appraise); external buffs (External Serration, Nourish) and primed external statuses synced to AppState; fire-mode name labeled in the embed. |
 | 2026-09-24 | `/appraise` built: underframe.site stat pipeline + wasm combat sim in Node (sim_runner.js), slot sweep, faction scenarios, build dropdown. `/auth` whitelist management. |

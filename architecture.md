@@ -91,6 +91,14 @@ User: /appraise <attachment> [url]
     └───────────────┬─────────────────────┘
                     │
     ┌───────────────▼─────────────────────┐
+    │  Trash gate: stat_weights scoring   │
+    │  (any bonus ≤2 / curse ≥9 → trash)  │
+    │  → "worth base value" note + WFM    │
+    │    cheapest online price, reveal/   │
+    │    back buttons, no grades or sim   │
+    └───────────────┬─────────────────────┘
+                    │ not trash
+    ┌───────────────▼─────────────────────┐
     │  Grades embed sent immediately      │
     │  (GradeCalculator, rank = mod_rank  │
     │  or 8) — user waits on the sim      │
@@ -211,18 +219,23 @@ The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` �
 
 Every command and context menu checks `data/allowed_users.json` (`user_ids` array). Missing or corrupt file → empty set → deny. `/auth` is owner-only (`OWNERUID` from .env). Unauthorized users get a silent ephemeral "Not authorized." — no crash, no log spam.
 
+### 11. Trash gate before grades
+
+Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2` or a curse with `negative_weight >= 9` (`data/stat_weights.json`) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict.
+
 ## Data Files
 
 | File | Role | Freshness |
 |---|---|---|
 | `data/allowed_users.json` | Discord user ID whitelist (fail closed) | Manual (`/auth`) |
+| `data/locked_mods.json` | Mods never offered as riven swap targets — bare name = all weapons, `{"mod", "weapons"}` = only those weapons | Manual |
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp | 1h version re-check, stale-assets fallback (gitignored) |
 | `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
 | `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
-| `data/stat_weights.json` | Stat weights + harmless flags (grade/dead-stat logic) | Static |
+| `data/stat_weights.json` | Per-stat weights — grading + trash gate (bonus ≤2 / curse ≥9 → trash) | Static |
 | `data/Rolls & Resources - Rolls(1).csv` | Community best-stat guide per weapon | Manual update |
 | `data/.env` | `DISCORD_TOKEN`, `OWNERUID` | Manual (gitignored, never commit) |
 

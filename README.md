@@ -38,6 +38,8 @@ The main command. Paste a riven screenshot (or an image URL):
 4. The original message is edited with the final embed: build title, grades, and per scenario **"Best slot (conditionals)"** + **"Best slot (no conditionals)"** — e.g. `Slot 6 (Primed Point Blank) — +72.0% DPS\n26,432 → 45,452 DPS (Incarnon Form)`, or **"Your riven is not slottable."**
 5. A **build dropdown** (up to 25 community builds) lets you re-sim the riven against any other build for the weapon
 
+**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2 or a curse with weight ≥ 9 marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict.
+
 The embed shows a field for every scenario: the default Grineer dummy, plus one per faction stat on the riven (e.g. a `Damage vs. Corpus` riven gets both). Incarnon builds are simmed in **Incarnon Form** (labeled in the field) — that's the number underframe.site displays.
 
 ### `/gradeimage <image|url> [invisible]`
@@ -79,10 +81,12 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── collected_db.py           # SQLite DB for user OCR submissions
 │   ├── underframe.py             # underframe.site data: community builds, dispositions
 │   ├── underframe_sim.py         # DPS sim driver: asset cache, riven conversion, Node subprocess
+│   ├── trash_detector.py         # Trash gate: stat-weight scoring + warframe.market base value
 │   ├── sim_runner.js             # Node runner — site's script.js + wasm behind a DOM shim
 │   └── …                         # Legacy pricing modules (inference.py, model_formula.py, …) — on main
 ├── data/
 │   ├── allowed_users.json        # Discord user ID whitelist
+│   ├── locked_mods.json          # Mods the sweep never swaps (name = everywhere, or scoped per weapon)
 │   ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
 │   ├── underframe_assets/        # script.js + dps_calculator.wasm (gitignored)
 │   ├── user_collected.db         # User OCR submissions (gitignored)

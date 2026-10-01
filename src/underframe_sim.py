@@ -36,6 +36,42 @@ SAMPLES = 20
 SEED_BASE = 20260924  # fixed so the same riven grades identically every time
 SIM_TIMEOUT = 120
 SIM_RUNNER = Path(__file__).parent / "sim_runner.js"
+LOCKED_MODS_FILE = Path(__file__).parent.parent / "data" / "locked_mods.json"
+
+
+def _locked_mods(weapon: str | None = None) -> list[str]:
+    """Locked mod names the slot sweep never offers as riven swap targets.
+
+    A hand-edited JSON list; entries are either a bare mod name (locked
+    everywhere) or {"mod": ..., "weapons": [...]} (locked only when the
+    riven's weapon matches one of the names, case/underscore-insensitive).
+    e.g. Acid Shells — its value is AoE on-kill damage the single-target
+    sim can't see, so any swap looks free. Missing/corrupt file -> no locks.
+    """
+    try:
+        with open(LOCKED_MODS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+
+    def norm(name) -> str:
+        return str(name).replace("_", " ").lower().strip()
+
+    target = norm(weapon)
+    locked: list[str] = []
+    for entry in data:
+        if isinstance(entry, str):
+            locked.append(entry)
+        elif isinstance(entry, dict) and entry.get("mod"):
+            weapons = entry.get("weapons")
+            if isinstance(weapons, list):
+                if any(norm(name) == target for name in weapons):
+                    locked.append(str(entry["mod"]))
+            else:
+                locked.append(str(entry["mod"]))  # no weapons key = lock everywhere
+    return locked
 
 # OCR api_name -> site riven-stat name ("damage" is type-dependent, see
 # _map_stat). Validated against the cached riven_stats tables at import.
@@ -374,6 +410,7 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
         "buildTitle": build_title,
         "buildSource": build_source,
         "riven": riven,
+        "lockedMods": _locked_mods(weapon),
     }
     # The site's fire-mode dropdown has no DOM headless, so the runner
     # always sims fire_modes[0] ("Normal Attack"). Builds with the

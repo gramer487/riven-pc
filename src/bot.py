@@ -26,6 +26,7 @@ from collected_db import init_db as init_collected_db, insert_submission, get_us
 from grading import GradeCalculator
 import underframe
 import underframe_sim
+from trash_detector import detect_trash, fetch_cheapest_online
 
 _grader = GradeCalculator()
 
@@ -624,7 +625,8 @@ class BuildSelectView(discord.ui.View):
     """
 
     def __init__(self, weapon: str, ocr_result: dict, builds: list,
-                 current_index: int, image_url: str = None):
+                 current_index: int, image_url: str = None,
+                 extra_button: discord.ui.Button = None):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
@@ -637,6 +639,8 @@ class BuildSelectView(discord.ui.View):
         )
         self.select.callback = self.on_select
         self.add_item(self.select)
+        if extra_button is not None:
+            self.add_item(extra_button)
 
     def _options(self) -> list:
         return [
@@ -784,6 +788,91 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
         embed.set_footer(text=footer)
 
     return embed
+
+
+# ── Trash gate ────────────────────────────────────────────────────────────────
+
+def _build_trash_embed(ocr_result: dict, weapon: str | None, reasons: list,
+                       price: int | None, image_url: str = None) -> discord.Embed:
+    """The trash note: riven is worth base value, no grades, no sim."""
+    display = weapon.replace("_", " ").title() if weapon else "Riven"
+    rank = min(int(ocr_result.get("mod_rank") or 8), 8)
+    embed = discord.Embed(
+        title=f"{display} — worth base value",
+        description=(
+            "This riven is worth **base value** — none of its stats carry value.\n"
+            f"MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls"
+        ),
+        color=0xFF4444,
+    )
+    if image_url:
+        embed.set_thumbnail(url=image_url)
+    if price is not None:
+        listing = f"**~{price}p** — lowest warframe.market riven auction from an ingame/online seller"
+    else:
+        listing = "No live price — check warframe.market for the current base value."
+    embed.add_field(name="Cheapest online listing", value=listing, inline=False)
+    embed.add_field(name="Why it's trash", value="\n".join(f"• {r}" for r in reasons), inline=False)
+    embed.set_footer(text="warframe.market live price • no grades or DPS run")
+    return embed
+
+
+class BackToTrashButton(discord.ui.Button):
+    """On the revealed appraisal — return to the trash verdict."""
+
+    def __init__(self, weapon: str | None, ocr_result: dict, reasons: list,
+                 price: int | None, image_url: str = None):
+        super().__init__(label="Back to Trash Verdict", style=discord.ButtonStyle.secondary)
+        self.weapon = weapon
+        self.ocr_result = ocr_result
+        self.reasons = reasons
+        self.price = price
+        self.image_url = image_url
+
+    async def callback(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        embed = _build_trash_embed(self.ocr_result, self.weapon, self.reasons,
+                                   self.price, image_url=self.image_url)
+        view = TrashNoteView(self.weapon, self.ocr_result, self.reasons,
+                             self.price, image_url=self.image_url)
+        await interaction.edit_original_response(embed=embed, view=view)
+
+
+class TrashNoteView(discord.ui.View):
+    """Trash note view — one button that runs the full appraisal anyway."""
+
+    def __init__(self, weapon: str | None, ocr_result: dict, reasons: list,
+                 price: int | None, image_url: str = None):
+        super().__init__(timeout=300)
+        self.weapon = weapon
+        self.ocr_result = ocr_result
+        self.reasons = reasons
+        self.price = price
+        self.image_url = image_url
+        button = discord.ui.Button(
+            label="Show Appraisal Anyway",
+            style=discord.ButtonStyle.primary,
+        )
+        button.callback = self.on_reveal
+        self.add_item(button)
+
+    async def on_reveal(self, interaction: discord.Interaction):
+        await interaction.response.defer()
+        builds, sim = [], None
+        if self.weapon:
+            builds, sim = await asyncio.get_event_loop().run_in_executor(
+                _sim_executor, _appraise_setup, self.weapon, self.ocr_result,
+            )
+        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url)
+        back = BackToTrashButton(self.weapon, self.ocr_result, self.reasons,
+                                 self.price, image_url=self.image_url)
+        if len(builds) >= 2:
+            view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
+                                   self.image_url, extra_button=back)
+        else:
+            view = discord.ui.View(timeout=300)
+            view.add_item(back)
+        await interaction.edit_original_response(embed=embed, view=view)
 
 
 # ── Main Bot ──────────────────────────────────────────────────────────────────
@@ -1015,10 +1104,26 @@ def main():
             await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
             return
 
+        weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
+
+        # Trash gate — worthless rolls skip grades and the sim entirely
+        is_trash, trash_reasons = detect_trash(ocr_result)
+        if is_trash:
+            price = None
+            if weapon:
+                price = await asyncio.get_event_loop().run_in_executor(
+                    _executor, fetch_cheapest_online, weapon,
+                )
+            embed = _build_trash_embed(ocr_result, weapon, trash_reasons, price, image_url=image_url)
+            await interaction.edit_original_response(
+                embed=embed,
+                view=TrashNoteView(weapon, ocr_result, trash_reasons, price, image_url=image_url),
+            )
+            return
+
         grades_embed, _ = _build_grade_embed(ocr_result, image_url=image_url)
         await interaction.followup.send(embed=grades_embed)
 
-        weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
         builds = []
         sim = None
         if weapon:

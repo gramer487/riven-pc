@@ -301,8 +301,15 @@ const COMPUTE_SRC = `
         // ---- slot roles from the baseline build ----
         const slotConfig = getSlotConfigForBuild(build, weaponData);
         const roles = getSlotRoleList(slotConfig);
+        // Mods on the bot's locked list are never offered as riven swap
+        // targets (e.g. Acid Shells — its value is AoE on-kill damage the
+        // single-target sim can't see, so any swap looks "free").
+        const lockedModNames = new Set(
+            (Array.isArray(req.lockedMods) ? req.lockedMods : []).map(n => String(n))
+        );
         const candidates = [];
         const skippedSlots = [];
+        const lockedSlots = [];
         for (let i = 0; i < build.mods.length; i++) {
             const mod = build.mods[i];
             if (mod === null || mod === undefined) continue;
@@ -312,11 +319,19 @@ const COMPUTE_SRC = `
                 continue;
             }
             if (mod.isRiven) continue;
+            if (lockedModNames.has(mod.name)) {
+                lockedSlots.push({ index: i, role, replaced: mod.name || ('Slot ' + (i + 1)) });
+                continue;
+            }
             candidates.push({ index: i, role, replaced: mod.name || ('Slot ' + (i + 1)) });
         }
         if (skippedSlots.length > 0) {
             const desc = skippedSlots.map(s => 'slot ' + (s.index + 1) + ' (' + s.replaced + ')').join(', ');
             warnings.push('Skipped non-main slots: ' + desc + '.');
+        }
+        if (lockedSlots.length > 0) {
+            const desc = lockedSlots.map(s => 'slot ' + (s.index + 1) + ' (' + s.replaced + ')').join(', ');
+            warnings.push('Locked mods never offered as replacement slots: ' + desc + '.');
         }
 
         const missingMods = [];
