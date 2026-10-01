@@ -1,0 +1,23 @@
+{
+  "Laetum": {
+    "negatives": ["critical_chance"]
+  },
+  "Phenmor": {
+    "negatives": ["critical_chance"]
+  },
+  "Felarx": {
+    "negatives": ["critical_chance"]
+  },
+  "Verglas": {
+    "negatives": ["critical_chance"]
+  },
+  "Magistar": {
+    "negatives": ["status_duration"]
+  },
+  "Tazicor": {
+    "negatives": ["damage"]
+  },
+  "Rauta": {
+    "negatives": ["damage"]
+  }
+}

@@ -626,13 +626,14 @@ class BuildSelectView(discord.ui.View):
 
     def __init__(self, weapon: str, ocr_result: dict, builds: list,
                  current_index: int, image_url: str = None,
-                 extra_button: discord.ui.Button = None):
+                 extra_button: discord.ui.Button = None, dev: bool = False):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
         self.builds = builds
         self.current_index = current_index
         self.image_url = image_url
+        self.dev = dev
         self.select = discord.ui.Select(
             options=self._options(),
             placeholder=f"Build: {_build_title(builds[current_index], weapon)}"[:150],
@@ -661,7 +662,8 @@ class BuildSelectView(discord.ui.View):
         self.current_index = index
         self.select.placeholder = f"Build: {_build_title(self.builds[index], self.weapon)}"[:150]
         self.select.options = self._options()
-        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url)
+        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
+                                      show_warnings=self.dev)
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_timeout(self):
@@ -683,7 +685,8 @@ def _best_slot_value(baseline: dict, best: dict | None) -> str:
     return value
 
 
-def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = None) -> discord.Embed:
+def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = None,
+                          show_warnings: bool = True) -> discord.Embed:
     """Build the /appraise embed: riven image, build title, grades, best slot."""
     if "error" in ocr_result:
         return discord.Embed(
@@ -771,9 +774,11 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
             note = f"Simulation failed: {sim.get('detail') or 'unknown error'}"
         embed.add_field(name="Appraisal", value=note, inline=False)
 
-    warnings = list(sim.get("warnings") or []) if sim else []
-    if ocr_result.get("needs_review"):
-        warnings.append("OCR confidence is low — double-check the detected stats.")
+    warnings = []
+    if show_warnings:  # non-dev mode hides all warnings (user decision 2026-10-01)
+        warnings = list(sim.get("warnings") or []) if sim else []
+        if ocr_result.get("needs_review"):
+            warnings.append("OCR confidence is low — double-check the detected stats.")
     if warnings:
         shown = warnings[:3]
         if len(warnings) > 3:
@@ -800,8 +805,8 @@ def _build_trash_embed(ocr_result: dict, weapon: str | None, reasons: list,
     embed = discord.Embed(
         title=f"{display} — worth base value",
         description=(
-            "This riven is worth **base value** — none of its stats carry value.\n"
-            f"MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls"
+            "This riven is worth **base value**, some or all of its stats carry no value.\n"
+            f"MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls | Still in Beta testing consult riven guides"
         ),
         color=0xFF4444,
     )
@@ -821,20 +826,21 @@ class BackToTrashButton(discord.ui.Button):
     """On the revealed appraisal — return to the trash verdict."""
 
     def __init__(self, weapon: str | None, ocr_result: dict, reasons: list,
-                 price: int | None, image_url: str = None):
+                 price: int | None, image_url: str = None, dev: bool = False):
         super().__init__(label="Back to Trash Verdict", style=discord.ButtonStyle.secondary)
         self.weapon = weapon
         self.ocr_result = ocr_result
         self.reasons = reasons
         self.price = price
         self.image_url = image_url
+        self.dev = dev
 
     async def callback(self, interaction: discord.Interaction):
         await interaction.response.defer()
         embed = _build_trash_embed(self.ocr_result, self.weapon, self.reasons,
                                    self.price, image_url=self.image_url)
         view = TrashNoteView(self.weapon, self.ocr_result, self.reasons,
-                             self.price, image_url=self.image_url)
+                             self.price, image_url=self.image_url, dev=self.dev)
         await interaction.edit_original_response(embed=embed, view=view)
 
 
@@ -842,13 +848,14 @@ class TrashNoteView(discord.ui.View):
     """Trash note view — one button that runs the full appraisal anyway."""
 
     def __init__(self, weapon: str | None, ocr_result: dict, reasons: list,
-                 price: int | None, image_url: str = None):
+                 price: int | None, image_url: str = None, dev: bool = False):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
         self.reasons = reasons
         self.price = price
         self.image_url = image_url
+        self.dev = dev
         button = discord.ui.Button(
             label="Show Appraisal Anyway",
             style=discord.ButtonStyle.primary,
@@ -863,12 +870,13 @@ class TrashNoteView(discord.ui.View):
             builds, sim = await asyncio.get_event_loop().run_in_executor(
                 _sim_executor, _appraise_setup, self.weapon, self.ocr_result,
             )
-        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url)
+        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
+                                      show_warnings=self.dev)
         back = BackToTrashButton(self.weapon, self.ocr_result, self.reasons,
-                                 self.price, image_url=self.image_url)
+                                 self.price, image_url=self.image_url, dev=self.dev)
         if len(builds) >= 2:
             view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
-                                   self.image_url, extra_button=back)
+                                   self.image_url, extra_button=back, dev=self.dev)
         else:
             view = discord.ui.View(timeout=300)
             view.add_item(back)
@@ -1056,16 +1064,24 @@ def main():
         image="Paste a riven screenshot",
         url="Or provide an image URL instead of pasting",
         invisible="Only you can see the result (default: Yes)",
+        dev="Developer password (shows stat weights and sim warnings)",
     )
     async def appraise_riven(
         interaction: discord.Interaction,
         image: discord.Attachment = None,
         url: str = None,
         invisible: bool = True,
+        dev: str = None,
     ):
         if not _is_allowed(interaction):
             await interaction.response.send_message("Not authorized.", ephemeral=True)
             return
+
+        # Dev mode: optional password field. Wrong password -> nothing else.
+        if dev is not None and dev != os.getenv("DEVPASS"):
+            await interaction.response.send_message("Permission denied.", ephemeral=True)
+            return
+
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
         # Get image bytes from attachment or URL
@@ -1107,7 +1123,7 @@ def main():
         weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
 
         # Trash gate — worthless rolls skip grades and the sim entirely
-        is_trash, trash_reasons = detect_trash(ocr_result)
+        is_trash, trash_reasons = detect_trash(ocr_result, weapon, show_weights=dev is not None)
         if is_trash:
             price = None
             if weapon:
@@ -1117,7 +1133,8 @@ def main():
             embed = _build_trash_embed(ocr_result, weapon, trash_reasons, price, image_url=image_url)
             await interaction.edit_original_response(
                 embed=embed,
-                view=TrashNoteView(weapon, ocr_result, trash_reasons, price, image_url=image_url),
+                view=TrashNoteView(weapon, ocr_result, trash_reasons, price,
+                                   image_url=image_url, dev=dev is not None),
             )
             return
 
@@ -1131,8 +1148,10 @@ def main():
                 _sim_executor, _appraise_setup, weapon, ocr_result,
             )
 
-        embed = _build_appraise_embed(ocr_result, sim, image_url=image_url)
-        view = BuildSelectView(weapon, ocr_result, builds, 0, image_url) if len(builds) >= 2 else None
+        embed = _build_appraise_embed(ocr_result, sim, image_url=image_url,
+                                      show_warnings=dev is not None)
+        view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
+                               dev=dev is not None) if len(builds) >= 2 else None
         await interaction.edit_original_response(embed=embed, view=view)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────

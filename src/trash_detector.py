@@ -2,6 +2,8 @@
 
 A riven is trash when any bonus is worthless (positive_weight <= 2) or
 its curse is devastating (negative_weight >= 9), per data/stat_weights.json.
+data/trash_exceptions.json exempts stats per weapon (e.g. -Critical Chance
+on Laetum/Phenmor/Felarx — they thrive on non-crits).
 Trash rivens are worth base value — the cheapest ONLINE warframe.market
 listing for that weapon's riven.
 """
@@ -15,6 +17,7 @@ import requests
 DATA_DIR = Path(__file__).parent.parent / "data"
 WEIGHTS_PATH = DATA_DIR / "stat_weights.json"
 WEAPONS_PATH = DATA_DIR / "weapons.json"
+EXCEPTIONS_PATH = DATA_DIR / "trash_exceptions.json"
 WFM_AUCTIONS_URL = "https://api.warframe.market/v1/auctions/search"
 WFM_TIMEOUT = 8
 
@@ -31,6 +34,7 @@ _WEIGHT_KEY_ALIASES = {
 
 _weights_cache: dict | None = None
 _url_names_cache: dict | None = None
+_exceptions_cache: dict | None = None
 
 
 def _load_weights() -> dict:
@@ -55,34 +59,95 @@ def _weight_entry(api_name, weights: dict) -> dict | None:
     return entry if isinstance(entry, dict) else None
 
 
+def _stat_identities(api_name) -> set[str]:
+    """All spellings a stat may appear under: OCR api_name + alias target."""
+    key = unquote(str(api_name)).lower()
+    ids = {key}
+    alias = _WEIGHT_KEY_ALIASES.get(key)
+    if alias:
+        ids.add(alias)
+    return ids
+
+
 def _label(api_name) -> str:
     """Human-readable stat label for reason strings."""
     return unquote(str(api_name)).replace("_", " ").title()
 
 
-def detect_trash(ocr_result: dict) -> tuple[bool, list[str]]:
+def _load_exceptions() -> dict:
+    """trash_exceptions.json {weapon: {positives, negatives}} cached; {} if unusable."""
+    global _exceptions_cache
+    if _exceptions_cache is None:
+        try:
+            with open(EXCEPTIONS_PATH, "r", encoding="utf-8") as f:
+                _exceptions_cache = json.load(f)
+            if not isinstance(_exceptions_cache, dict):
+                _exceptions_cache = {}
+        except (OSError, ValueError):
+            _exceptions_cache = {}
+    return _exceptions_cache
+
+
+def _norm_weapon(name) -> str:
+    """Case/space/underscore/hyphen-insensitive weapon matching."""
+    return " ".join(str(name).replace("_", " ").replace("-", " ").lower().split())
+
+
+def _excepted_stats(weapon, side: str) -> set[str]:
+    """Stat identities excepted for the weapon on its 'positives'/'negatives' list."""
+    if not weapon:
+        return set()
+    ident: set[str] = set()
+    for wname, entry in _load_exceptions().items():
+        if _norm_weapon(wname) != _norm_weapon(weapon):
+            continue
+        if not isinstance(entry, dict):
+            continue
+        for stat in entry.get(side) or []:
+            ident |= _stat_identities(stat)
+    return ident
+
+
+def detect_trash(ocr_result: dict, weapon: str | None = None,
+                 show_weights: bool = False) -> tuple[bool, list[str]]:
     """Score an OCR result against the stat weights.
 
     Returns (is_trash, reasons). Any bonus with positive_weight <= 2 or
     any curse with negative_weight >= 9 flags the riven. Stats without a
     negative_weight cannot roll a negative variant, so the curse check
     skips them; unmapped api_names are skipped entirely (can't judge).
+    Stats on the weapon's trash_exceptions.json entry never flag (e.g.
+    -Critical Chance on Laetum/Phenmor/Felarx thrives off non-crits).
+    Reasons name the stat only; show_weights (dev mode) appends the weight.
     """
     weights = _load_weights()
+    excepted_pos = _excepted_stats(weapon, "positives")
+    excepted_neg = _excepted_stats(weapon, "negatives")
     reasons: list[str] = []
 
     for entry in ocr_result.get("positives") or []:
-        w = _weight_entry(entry.get("api_name"), weights)
+        api_name = entry.get("api_name")
+        if _stat_identities(api_name) & excepted_pos:
+            continue  # weapon exception shields this bonus
+        w = _weight_entry(api_name, weights)
         pw = w.get("positive_weight") if w else None
         if pw is not None and pw <= POS_THRESHOLD:
-            reasons.append(f"+{_label(entry['api_name'])} (weight {pw})")
+            reason = f"+{_label(api_name)}"
+            if show_weights:
+                reason += f" (weight {pw})"
+            reasons.append(reason)
 
     negative = ocr_result.get("negative")
     if negative:
-        w = _weight_entry(negative.get("api_name"), weights)
-        nw = w.get("negative_weight") if w else None
-        if nw is not None and nw >= NEG_THRESHOLD:
-            reasons.append(f"−{_label(negative['api_name'])} (weight {nw})")
+        api_name = negative.get("api_name")
+        if not (_stat_identities(api_name) & excepted_neg):
+            w = _weight_entry(api_name, weights)
+            nw = w.get("negative_weight") if w else None
+            if nw is not None and nw >= NEG_THRESHOLD:
+                reason = f"−{_label(api_name)}"
+                if show_weights:
+                    reason += f" (weight {nw})"
+                reasons.append(reason)
 
     return bool(reasons), reasons
 

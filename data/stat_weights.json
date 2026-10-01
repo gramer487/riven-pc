@@ -122,7 +122,7 @@
     "harmless": false
   },
   "punch_through": {
-    "positive_weight": 0,
+    "positive_weight": 3,
     "note": "Punch Through. Good positive for AoE/group clear. Mostly harmless negative.",
     "harmless": false
   },

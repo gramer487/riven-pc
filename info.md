@@ -28,7 +28,7 @@ A Discord bot that **grades Warframe riven mods from screenshots** and — for `
 
 ```
 riven pc/
-├── .env                          # DISCORD_TOKEN, OWNERUID (gitignored, never commit)
+├── .env                          # DISCORD_TOKEN, OWNERUID, DEVPASS (gitignored, never commit)
 ├── requirements.txt              # Bot deps: discord.py, requests, OCR stack
 ├── README.md                     # User-facing: setup, commands, how the sim works
 ├── architecture.md               # System design, data flow, sim architecture
@@ -61,6 +61,7 @@ riven pc/
     ├── weapons.json              # Weapon catalogue: URL name, display name, type, incarnon flag
     ├── stat_aliases.json         # Stat abbreviation → API name
     ├── stat_weights.json         # Stat weights (positive_weight, negative_weight, harmless) — grading + trash gate
+    ├── trash_exceptions.json     # Trash-gate exemptions per weapon: {"Weapon": {"negatives": [...], "positives": [...]}}
     └── Rolls & Resources - Rolls(1).csv  # Community guide: per-weapon best stats, tiers
 ```
 
@@ -77,7 +78,7 @@ riven pc/
 - **Executors**: two thread pools — `_executor` (OCR, max_workers=2) and `_sim_executor` (DPS sims, max_workers=2, `thread_name_prefix="sim"`). The sim pool is separate so a slow sweep never queues behind OCR.
 - **Authorization** (`_is_allowed`): reads `data/allowed_users.json` on every command; missing/corrupt file → empty set → **deny**. Unauthorized users get a silent ephemeral "Not authorized." `/auth` is owner-only (`_is_owner` compares `interaction.user.id` to `OWNERUID` from .env; empty OWNERUID denies everyone).
 - **Commands**:
-  - `/appraise <image|url> [invisible]` — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view.
+  - `/appraise <image|url> [invisible] [dev]` — **dev mode (2026-10-01):** optional password field compared to `DEVPASS` (.env); wrong/missing password → silent ephemeral "Permission denied." and nothing else runs. **Non-dev (default):** trash reasons name the stat only (no weights), and the embed shows no sim warnings. **Dev:** trash reasons carry weights + sim warnings shown (as before). Otherwise — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view. Dev state threads through `TrashNoteView`/`BackToTrashButton`/`BuildSelectView` so reveal/dropdown/back all honor it.
   - `/gradeimage <image|url> [invisible]` — OCR → grades embed only.
   - `/auth <list|add|remove> [user_id]` — owner-only whitelist management.
   - `/stats [invisible]` — submission stats from `collected_db`.
@@ -130,7 +131,8 @@ riven pc/
 
 #### `trash_detector.py` — Trash Gate + WFM Base Value
 
-- **`detect_trash(ocr_result)`** → `(is_trash, reasons)`: any bonus with `positive_weight <= 2` or curse with `negative_weight >= 9` (data/stat_weights.json) → trash. api_name → weights-key normalization: unquote + aliases (`damage` → base damage, `initial_combo` → `channeling_damage`, `heavy_attack_efficiency` → `channeling_efficiency`); unmapped stats skipped. Stats with no `negative_weight` can't roll negative → curse check skips them (user decision 2026-10-01).
+- **`detect_trash(ocr_result, weapon, show_weights=False)`** → `(is_trash, reasons)`: any bonus with `positive_weight <= 2` or curse with `negative_weight >= 9` (data/stat_weights.json) → trash. `show_weights` (dev mode) appends `(weight N)` to each reason. api_name → weights-key normalization: unquote + aliases (`damage` → base damage, `initial_combo` → `channeling_damage`, `heavy_attack_efficiency` → `channeling_efficiency`); unmapped stats skipped. Stats with no `negative_weight` can't roll negative → curse check skips them (user decision 2026-10-01).
+- **Weapon exceptions (data/trash_exceptions.json, 2026-10-01):** `{"Weapon": {"negatives": [...], "positives": [...]}}` — stats listed for the OCR'd weapon never trigger trash for it (weapons that thrive on -CC: Laetum, Phenmor, Felarx, Kuva Nukor seeded). Matching is case/space/underscore/hyphen-insensitive on the weapon, and stat keys accept any spelling (`damage` == `base_damage_%2F_melee_damage`). Exception shields only that stat — other junk stats still flag. Missing/corrupt file → no exceptions.
 - **`fetch_cheapest_online(weapon_display)`** → int|None: warframe.market `/auctions/search?type=riven` sorted price_asc; **online/ingame sellers ONLY** (no offline fallback — offline sellers are usually the cheapest, so the filter is load-bearing); min of buyout/starting price. Display→url name via data/weapons.json (`Ax-52` → `ax_52`), naive fallback otherwise. None on 400/timeout/no online listings — note WFM has no `kuva_sobek` (400), so some variants show no price.
 
 #### `sim_runner.js` — Node Runner
@@ -195,7 +197,7 @@ Right-click image → OCR → grades embed + Submit Valuation modal → insert_s
 **Everything must run from `src/`**. Imports are flat (`from ocr import …`, not `from src.ocr import …`). `python bot.py` must be executed inside `src/`.
 
 ### .env is gitignored and must not leak
-`.env` holds `DISCORD_TOKEN` and `OWNERUID`. Never print token/ID values — list key names only.
+`.env` holds `DISCORD_TOKEN`, `OWNERUID`, and `DEVPASS` (dev-mode password for /appraise). Never print token/ID/password values — list key names only.
 
 ### sim_runner.js must mirror the site's build-load sync
 The site copies `build.activeConditionals/externalStatuses/externalBuffs` into `AppState` on build load (script.js L12375-12383). If you add a stat source, check whether it's read from AppState or the build object — dropping it silently under-reports DPS (externalBuffs omission cost 9× on the Furis Thrax build).
@@ -242,7 +244,7 @@ cd src
 python bot.py
 ```
 
-**Requirements**: `.env` at project root with `DISCORD_TOKEN=…` and `OWNERUID=…` (owner manages `/auth`).
+**Requirements**: `.env` at project root with `DISCORD_TOKEN=…`, `OWNERUID=…` (owner manages `/auth`), and `DEVPASS=…` (/appraise dev mode; missing DEVPASS → dev field always denied).
 
 **What happens on startup**:
 1. OCR model pre-loaded (`init_ocr()` — non-fatal on failure)

@@ -221,7 +221,11 @@ Every command and context menu checks `data/allowed_users.json` (`user_ids` arra
 
 ### 11. Trash gate before grades
 
-Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2` or a curse with `negative_weight >= 9` (`data/stat_weights.json`) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict.
+Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2` or a curse with `negative_weight >= 9` (`data/stat_weights.json`) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict. `data/trash_exceptions.json` exempts stats per weapon — the OCR'd weapon's `positives`/`negatives` lists shield only those stats (Laetum/Phenmor/Felarx/Kuva Nukor −Critical Chance, which thrive on non-crits); weapon matching is case/space/underscore/hyphen-insensitive, stat keys accept any spelling.
+
+### 12. Dev mode gate
+
+`/appraise` takes an optional `dev` password compared against `DEVPASS` in `.env` — wrong password gets "Permission denied." and nothing else runs. Non-dev output is user-clean: trash reasons name the triggering stat only (no weights), and the embed's warnings field is dropped entirely (sim warnings + OCR-confidence note). Dev mode restores both. The dev flag threads through `TrashNoteView` / `BackToTrashButton` / `BuildSelectView`, so reveal, dropdown re-sims, and back-to-verdict all honor the same mode.
 
 ## Data Files
 
@@ -229,6 +233,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `data/allowed_users.json` | Discord user ID whitelist (fail closed) | Manual (`/auth`) |
 | `data/locked_mods.json` | Mods never offered as riven swap targets — bare name = all weapons, `{"mod", "weapons"}` = only those weapons | Manual |
+| `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum) | Manual |
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp | 1h version re-check, stale-assets fallback (gitignored) |
 | `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
@@ -237,7 +242,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
 | `data/stat_weights.json` | Per-stat weights — grading + trash gate (bonus ≤2 / curse ≥9 → trash) | Static |
 | `data/Rolls & Resources - Rolls(1).csv` | Community best-stat guide per weapon | Manual update |
-| `data/.env` | `DISCORD_TOKEN`, `OWNERUID` | Manual (gitignored, never commit) |
+| `.env` | `DISCORD_TOKEN`, `OWNERUID`, `DEVPASS` (dev-mode password) | Manual (gitignored, never commit) |
 
 ## External Dependencies
 
@@ -251,7 +256,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 
 | Command | Type | Description |
 |---|---|---|
-| `/appraise <image\|url> [invisible]` | Slash | OCR → grades → DPS slot sweep vs underframe.site community builds |
+| `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
 | `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
 | `/auth <list\|add\|remove> [user_id]` | Slash | Owner-only whitelist management |
 | `/stats [invisible]` | Slash | Submission stats (total, needs review, unique users) |

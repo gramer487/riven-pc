@@ -38,9 +38,11 @@ The main command. Paste a riven screenshot (or an image URL):
 4. The original message is edited with the final embed: build title, grades, and per scenario **"Best slot (conditionals)"** + **"Best slot (no conditionals)"** — e.g. `Slot 6 (Primed Point Blank) — +72.0% DPS\n26,432 → 45,452 DPS (Incarnon Form)`, or **"Your riven is not slottable."**
 5. A **build dropdown** (up to 25 community builds) lets you re-sim the riven against any other build for the weapon
 
-**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2 or a curse with weight ≥ 9 marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict.
+**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2 or a curse with weight ≥ 9 marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict. **Weapon exceptions:** `data/trash_exceptions.json` exempts stats per weapon — e.g. −Critical Chance never flags trash on Laetum/Phenmor/Felarx/Kuva Nukor, which thrive on non-crits.
 
 The embed shows a field for every scenario: the default Grineer dummy, plus one per faction stat on the riven (e.g. a `Damage vs. Corpus` riven gets both). Incarnon builds are simmed in **Incarnon Form** (labeled in the field) — that's the number underframe.site displays.
+
+**Dev mode:** an optional `dev` field takes the developer password (`DEVPASS` in `.env`). Wrong password → "Permission denied." and nothing else. Non-dev output is cleaned up: trash reasons name the triggering stat only (no weights), and sim warnings are hidden. Dev mode shows both, as before.
 
 ### `/gradeimage <image|url> [invisible]`
 
@@ -87,6 +89,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 ├── data/
 │   ├── allowed_users.json        # Discord user ID whitelist
 │   ├── locked_mods.json          # Mods the sweep never swaps (name = everywhere, or scoped per weapon)
+│   ├── trash_exceptions.json     # Trash-gate exemptions: weapon → stats that never flag
 │   ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
 │   ├── underframe_assets/        # script.js + dps_calculator.wasm (gitignored)
 │   ├── user_collected.db         # User OCR submissions (gitignored)
