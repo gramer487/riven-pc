@@ -32,6 +32,8 @@ System design and data flow for the Riven Appraisal Bot.
         │              │      underframe.py        │
         │              │  /api/data bundle cache   │
         │              │  trusted/family builds    │
+        │              │  └── data/builds.db       │
+        │              │      (Ninjase fallback)   │
         │              └─────────────┬─────────────┘
         │                            │ build JSON
         │              ┌─────────────▼─────────────┐
@@ -61,7 +63,7 @@ System design and data flow for the Riven Appraisal Bot.
 | `ocr_engine.py` | Unified OCR engine init — PaddleOCR v5 → RapidOCR → EasyOCR fallback, normalized output | PIL, rapidocr/easyocr |
 | `grading.py` | Stat value → grade letter (dispo-aware, rank-normalized) | stdlib + data files |
 | `collected_db.py` | Store user OCR submissions + valuations (SQLite) | stdlib |
-| `underframe.py` | underframe.site `/api/data` bundle cache; community build lookup (trusted + riven-family) | `requests` |
+| `underframe.py` | underframe.site `/api/data` bundle cache; community build lookup (trusted + riven-family, `data/builds.db` Ninjase fallback) | `requests` |
 | `underframe_sim.py` | DPS sim driver: asset cache (script.js/wasm), riven → site-fraction conversion, Node subprocess, single `appraise()` entry point | `requests`, Node (subprocess) |
 | `sim_runner.js` | Node runner — executes the site's own stat pipeline + wasm combat sim headlessly | Node ≥ 18 |
 
@@ -116,11 +118,14 @@ User: /appraise <attachment> [url]
                     │
     ┌───────────────▼─────────────────────┐
     │  edit_original_response:            │
-    │  final embed (build title, grades,  │
-    │  best-slot fields per scenario)     │
+    │  final embed (build title — linked  │
+    │  to its underframe.site page,       │
+    │  grades, best-slot fields)          │
     │  + BuildSelectView when ≥2 builds   │
-    │  • dropdown re-runs the sim for the │
-    │    picked build, edits the message  │
+    │    or ≥2 fire modes                 │
+    │  • dropdowns re-run the sim for the │
+    │    picked build / fire mode, edit   │
+    │    the message in place             │
     └─────────────────────────────────────┘
 ```
 
@@ -197,15 +202,15 @@ Community builds store `activeConditionals` at max stacks. "Off" must be explici
 
 ### 5. Incarnon builds sim Incarnon Form
 
-The site's fire-mode dropdown has no DOM headlessly — `getCurrentSelectedFireModeName` always returns `fire_modes[0]`. The bot sends `fireMode: "Incarnon Form"` when the build's `incarnon.evolution_1_active` is true (that's the number underframe.site displays); the runner overrides the mode, labels it in the embed, and falls back with a warning if the weapon lacks the mode.
+The site's fire-mode dropdown has no DOM headlessly — `getCurrentSelectedFireModeName` always returns `fire_modes[0]`. The bot sends `fireMode: "Incarnon Form"` when the build's `incarnon.evolution_1_active` is true (that's the number underframe.site displays); the runner overrides the mode, labels it in the embed, and falls back with a warning if the weapon lacks the mode. **Fire-mode dropdown (2026-10-01):** the runner now returns the weapon's available modes (`fireModes` from `weaponStats[].mode_name`) and the mode actually simmed; the bot offers a Fire Mode select whenever there are ≥2, and an explicit pick wins over the incarnon default — no per-weapon hardcoded exceptions (Magistar: Normal Attack 35.8k → Slam Attack 216.1k). The stance-combo selection moved into `runVariant` so it follows the actual mode — Slam Attack pairs with the stance's Slam combo instead of the Normal Attack combo list.
 
 ### 6. External buffs are synced, not dropped
 
 Builds carry `externalBuffs` (External Serration, Nourish) and `externalStatuses` (primed statuses Condition Overload counts). The site reads these from `AppState`, not the build object — the runner mirrors the site's build-load sync so they aren't silently dropped.
 
-### 7. Community builds only
+### 7. Community builds only — Ninjase fallback for uncovered weapons
 
-The generated/heuristic fallback build was removed (2026-09-28): verdicts are only ever against underframe.site community builds. No community build → sim skipped with "No community build for {weapon} on underframe.site — DPS appraisal skipped." The default build is the first trusted build in bundle order; the dropdown (≤25 builds) covers the rest.
+The generated/heuristic fallback build was removed (2026-09-28): verdicts are only ever against underframe.site community builds. The default build is the first trusted build in bundle order; the dropdown (≤25 builds) covers the rest. **Imported fallback (2026-10-05):** when the community has no builds for a weapon (the failure mode for less popular weapons), `get_trusted_builds` falls back to cached builds in `data/builds.db` — imports of **Ninjase's** (overframe author id 2890) builds, the only creator trusted for import (user decision). `src/overframe.py` is the manual, re-runnable importer: it resolves overframe's webpack item/mod catalogues (static.overframe.gg chunks — no Cloudflare), scans the score-ordered global builds list (all of Ninjase's catalogue sits in the top ~5.5K rows; scan cap 20K), converts his builds for underframe-uncovered weapons to the site's build dict (slot layouts verified live: guns 1-8 mains/9 exilus/10 arcane; melee 1-8 mains/9 stance, but the arcane/exilus positions **swap between weapons** — 10=arcane+11=exilus on glaives/talons/zaws, 10=exilus+11=arcane on tonfas/daggers, zaws add a second arcane at 12 — so melee slots 10+ are classified by mod path: CosmeticEnhancers → arcane), and writes `data/builds.db` (`imported_builds` keyed by build id). Community builds always win when present; the fallback uses the same exact-first-then-riven-family ordering, then overframe score. Incarnon-form default comes from a title heuristic ("INCARNON" in the title → Incarnon Form; "IncarnOFF" titles stay off) — users can switch modes via the dropdown. Imported builds link to their overframe.gg page (`source_url`) instead of a bogus underframe slug. Riven slots in imported builds are dropped — the sweep fills them with the user's riven. The bot never imports overframe itself (`tls_client` imported lazily inside the importer). Re-run `python src/overframe.py --import` after deleting `data/builds.db` to refresh the catalogue.
 
 ### 8. Riven conversion to site fractions
 
@@ -221,7 +226,7 @@ Every command and context menu checks `data/allowed_users.json` (`user_ids` arra
 
 ### 11. Trash gate before grades
 
-Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2` or a curse with `negative_weight >= 9` (`data/stat_weights.json`) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict. `data/trash_exceptions.json` exempts stats per weapon — the OCR'd weapon's `positives`/`negatives` lists shield only those stats (Laetum/Phenmor/Felarx/Kuva Nukor −Critical Chance, which thrive on non-crits); weapon matching is case/space/underscore/hyphen-insensitive, stat keys accept any spelling.
+Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2` or a curse with `negative_weight >= 9` (`data/stat_weights.json`) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict. `data/trash_exceptions.json` exempts stats per weapon — the OCR'd weapon's `positives`/`negatives` lists shield only those stats (Laetum/Phenmor/Felarx/Verglas −Critical Chance, which thrive on non-crits); weapon matching is case/space/underscore/hyphen-insensitive and by family (a "Sobek" entry covers "Kuva Sobek" — the sheet's recommendations span the whole variant family), stat keys accept any spelling.
 
 ### 12. Dev mode gate
 
@@ -233,9 +238,10 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `data/allowed_users.json` | Discord user ID whitelist (fail closed) | Manual (`/auth`) |
 | `data/locked_mods.json` | Mods never offered as riven swap targets — bare name = all weapons, `{"mod", "weapons"}` = only those weapons | Manual |
-| `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum) | Manual |
+| `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum); matched by weapon family | Manual |
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
-| `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp | 1h version re-check, stale-assets fallback (gitignored) |
+| `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp; also the importer's `of_catalogs.json` (overframe item/mod catalogue cache, 7d TTL) | 1h version re-check, stale-assets fallback (gitignored) |
+| `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Manual sweep `python src/overframe.py --import` (gitignored) |
 | `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
 | `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |

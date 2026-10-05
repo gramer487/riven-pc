@@ -270,33 +270,38 @@ const COMPUTE_SRC = `
         // ---- stance combo (mirrors updateStanceComboOptions) ----
         // The site sims Melee with a real stance combo from its dropdown;
         // null made the wasm run a stanceless pattern with no stance CO data.
+        // Resolved lazily on the first variant so it can follow the ACTUAL
+        // fire mode (req.fireMode override): a Slam Attack run must pair
+        // with the stance's Slam combo, not the Normal Attack default.
         let selectedStanceCombo = null;
-        if (build.type === 'Melee') {
+        let stanceComboResolved = false;
+        const resolveStanceCombo = (modeName) => {
+            if (stanceComboResolved) return;
+            stanceComboResolved = true;
+            if (build.type !== 'Melee') return;
             const stanceContext = getEffectiveStanceContext(build, weaponData);
-            if (stanceContext) {
-                const modeName = getCurrentSelectedFireModeName(build);
-                let combosToShow = [];
-                if (typeof modeName === 'string' && modeName.startsWith('custom:')) {
-                    combosToShow = stanceContext.combos;
-                } else if (modeName === 'Normal Attack') {
-                    const normalComboTypes = ['Neutral', 'Forward', 'Block', 'Forward Block'];
-                    combosToShow = stanceContext.combos.filter(c => normalComboTypes.includes(c.combo));
-                } else if (modeName === 'Slam Attack') {
-                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Slam');
-                } else if (modeName === 'Slide Attack') {
-                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Slide');
-                } else if (modeName === 'Heavy Attack') {
-                    combosToShow = stanceContext.combos.filter(c => c.combo === 'Heavy');
-                }
-                if (combosToShow.length > 0) {
-                    const desired = build.stance && build.stance.combo &&
-                        combosToShow.some(c => c.combo === build.stance.combo)
-                        ? build.stance.combo
-                        : combosToShow[0].combo;
-                    selectedStanceCombo = desired;
-                }
+            if (!stanceContext) return;
+            let combosToShow = [];
+            if (typeof modeName === 'string' && modeName.startsWith('custom:')) {
+                combosToShow = stanceContext.combos;
+            } else if (modeName === 'Normal Attack') {
+                const normalComboTypes = ['Neutral', 'Forward', 'Block', 'Forward Block'];
+                combosToShow = stanceContext.combos.filter(c => normalComboTypes.includes(c.combo));
+            } else if (modeName === 'Slam Attack') {
+                combosToShow = stanceContext.combos.filter(c => c.combo === 'Slam');
+            } else if (modeName === 'Slide Attack') {
+                combosToShow = stanceContext.combos.filter(c => c.combo === 'Slide');
+            } else if (modeName === 'Heavy Attack') {
+                combosToShow = stanceContext.combos.filter(c => c.combo === 'Heavy');
             }
-        }
+            if (combosToShow.length > 0) {
+                const desired = build.stance && build.stance.combo &&
+                    combosToShow.some(c => c.combo === build.stance.combo)
+                    ? build.stance.combo
+                    : combosToShow[0].combo;
+                selectedStanceCombo = desired;
+            }
+        };
 
         // ---- slot roles from the baseline build ----
         const slotConfig = getSlotConfigForBuild(build, weaponData);
@@ -343,6 +348,8 @@ const COMPUTE_SRC = `
         // ---- sim plumbing (mirrors calculateLuckAveragedDps exactly) ----
         let staticToken = null;
         let fireModeWarned = false;
+        let fireModes = null;         // weapon's available fire modes (for the dropdown)
+        let simulatedFireMode = null; // the mode actually simmed
         const runVariant = (variantBuild, scenario) => {
             AppState.activeConditionals = variantBuild.activeConditionals || {};
             // Mirror site L12380-12381: builds may carry primed statuses
@@ -374,6 +381,18 @@ const COMPUTE_SRC = `
                         (req.weapon || variantBuild.itemName) + '; simmed "' + modeName + '".');
                 }
             }
+            if (fireModes === null) {
+                fireModes = [];
+                const seenModes = new Set();
+                for (const m of weaponStats) {
+                    if (m && typeof m.mode_name === 'string' && !seenModes.has(m.mode_name)) {
+                        seenModes.add(m.mode_name);
+                        fireModes.push(m.mode_name);
+                    }
+                }
+            }
+            simulatedFireMode = modeName;
+            resolveStanceCombo(modeName);
 
             const inputData = {
                 weaponStats,
@@ -589,6 +608,8 @@ const COMPUTE_SRC = `
             buildTitle: req.buildTitle || build.itemName,
             buildSource: req.buildSource || 'unknown',
             rivenType,
+            fireMode: simulatedFireMode,
+            fireModes: fireModes || [],
             scenarios: scenarioResults,
             missingMods,
             warnings: [...new Set(warnings)],

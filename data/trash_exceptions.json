@@ -9,15 +9,137 @@
     "negatives": ["critical_chance"]
   },
   "Verglas": {
-    "negatives": ["critical_chance"]
+    "negatives": ["critical_chance", "damage_vs_corpus"]
   },
   "Magistar": {
     "negatives": ["status_duration"]
   },
   "Tazicor": {
-    "negatives": ["damage"]
+    "negatives": ["damage", "critical_chance", "critical_damage", "damage_vs_corpus", "damage_vs_grineer"]
   },
   "Rauta": {
-    "negatives": ["damage"]
+    "negatives": ["damage"],
+    "positives": ["magazine_capacity", "reload_speed"]
+  },
+  "Akarius": {
+    "positives": ["magazine_capacity"]
+  },
+  "Artax": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Arum Spinosa": {
+    "positives": ["heavy_attack_windup_speed"]
+  },
+  "Balla": {
+    "negatives": ["damage_vs_grineer", "range", "status_chance"]
+  },
+  "Corvas": {
+    "negatives": ["status_chance", "status_duration"],
+    "positives": ["damage_vs_corpus"]
+  },
+  "Cryotra": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Deth Machine Rifle": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Dual Decurion": {
+    "negatives": ["status_chance", "status_duration"],
+    "positives": ["ammo_maximum", "damage_vs_corpus", "weapon_recoil"]
+  },
+  "Epitaph": {
+    "positives": ["status_duration"]
+  },
+  "Exergis": {
+    "positives": ["magazine_capacity", "slash_damage"]
+  },
+  "Falcor": {
+    "positives": ["heavy_attack_windup_speed"]
+  },
+  "Harmony": {
+    "positives": ["status_duration"]
+  },
+  "Helstrum": {
+    "negatives": ["critical_chance", "critical_damage", "damage_vs_corpus", "damage_vs_grineer"],
+    "positives": ["projectile_speed"]
+  },
+  "Javlok": {
+    "negatives": ["multishot"]
+  },
+  "Kompressa": {
+    "positives": ["magazine_capacity", "projectile_speed", "reload_speed"]
+  },
+  "Multron": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Ogris": {
+    "negatives": ["critical_chance", "critical_damage", "damage_vs_corpus", "damage_vs_grineer", "status_chance", "status_duration"],
+    "positives": ["magazine_capacity", "projectile_speed", "weapon_recoil"]
+  },
+  "Penta": {
+    "positives": ["magazine_capacity"]
+  },
+  "Plinx": {
+    "positives": ["magazine_capacity"]
+  },
+  "Quassus": {
+    "positives": ["heavy_attack_windup_speed"]
+  },
+  "Sarpa": {
+    "positives": ["chance_to_gain_extra_combo_count"]
+  },
+  "Scourge": {
+    "positives": ["reload_speed"]
+  },
+  "Scyotid": {
+    "positives": ["magazine_capacity"]
+  },
+  "Sepulcrum": {
+    "positives": ["reload_speed"]
+  },
+  "Sobek": {
+    "negatives": ["status_chance"],
+    "positives": ["damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested"]
+  },
+  "Sporothrix": {
+    "positives": ["reload_speed"]
+  },
+  "Stinger": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Strun": {
+    "positives": ["reload_speed"]
+  },
+  "Sweeper": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Tenet Diplos": {
+    "positives": ["damage_vs_corpus"]
+  },
+  "Tonkor": {
+    "negatives": ["fire_rate_/_attack_speed"],
+    "positives": ["reload_speed"]
+  },
+  "Trumna": {
+    "positives": ["reload_speed"]
+  },
+  "Vasto": {
+    "negatives": ["status_chance"]
+  },
+  "Vastilok": {
+    "positives": ["chance_to_gain_extra_combo_count"]
+  },
+  "Velocitus": {
+    "negatives": ["damage_vs_grineer", "status_chance", "status_duration"],
+    "positives": ["damage_vs_corpus"]
+  },
+  "Vulcax": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Vulklok": {
+    "negatives": ["damage_vs_corpus"]
+  },
+  "Zenith": {
+    "negatives": ["damage_vs_corpus", "damage_vs_grineer", "status_chance", "status_duration"]
   }
 }

@@ -23,6 +23,8 @@ data/live_dispo.json
 # ── Underframe simulation assets ──
 data/underframe_assets/
 data/underframe_data.json
+data/builds.db
+data/overframe_assets/
 
 # ── Python ──
 __pycache__/

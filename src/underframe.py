@@ -12,6 +12,7 @@ simulation unchanged.
 
 import json
 import logging
+import sqlite3
 import time
 from pathlib import Path
 
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 DATA_DIR = Path(__file__).parent.parent / "data"
 CACHE_FILE = DATA_DIR / "underframe_data.json"
+BUILD_DB = DATA_DIR / "builds.db"
 CACHE_TTL = 86400  # 24 hours
 
 DATA_URL = "https://www.underframe.site/api/data"
@@ -34,6 +36,7 @@ HUNTER_MUNITIONS_THRESHOLD = 25.0
 BUILD_TYPES = {"Primary", "Secondary", "Melee", "Archgun"}
 
 _data: dict | None = None
+_imported_cache: tuple | None = None  # (builds.db mtime, weapon -> builds)
 
 
 def _fetch_json(url: str, cache_path: Path, ttl: int = CACHE_TTL) -> dict:
@@ -219,11 +222,46 @@ def get_trusted_build(weapon_name: str) -> dict | None:
     return builds[0] if builds else None
 
 
+def _imported_builds() -> dict[str, list[dict]]:
+    """Cached read of data/builds.db: weapon -> Ninjase builds, score desc.
+
+    The db is written by src/overframe.py (manual import sweep) for
+    weapons underframe has no community builds for. Reads are cached
+    per file mtime so a re-import is picked up without a bot restart.
+    """
+    global _imported_cache
+    try:
+        mtime = BUILD_DB.stat().st_mtime
+    except OSError:
+        return {}
+    if _imported_cache is not None and _imported_cache[0] == mtime:
+        return _imported_cache[1]
+    result = {}
+    try:
+        con = sqlite3.connect(BUILD_DB)
+        rows = con.execute(
+            "SELECT weapon, build_json FROM imported_builds"
+            " ORDER BY score DESC").fetchall()
+        con.close()
+    except sqlite3.Error as e:
+        logger.warning("builds.db unreadable: %s", e)
+        return {}
+    for weapon, raw in rows:
+        try:
+            result.setdefault(weapon, []).append(json.loads(raw))
+        except json.JSONDecodeError:
+            logger.warning("builds.db: bad row for %s", weapon)
+    _imported_cache = (mtime, result)
+    return result
+
+
 def get_trusted_builds(weapon_name: str) -> list[dict]:
-    """All community trusted builds for the weapon or its riven family.
+    """All trusted builds for the weapon or its riven family.
 
     Exact-variant builds first, then the rest of the riven family
-    (e.g. Sobek → the Kuva Sobek builds), in bundle order.
+    (e.g. Sobek → the Kuva Sobek builds), in bundle order. When the
+    community has no builds, Ninjase imports from data/builds.db serve
+    as the fallback (same ordering, by overframe score).
     """
     weapon_builds = [
         b
@@ -237,6 +275,16 @@ def get_trusted_builds(weapon_name: str) -> list[dict]:
         for b in weapon_builds
         if b.get("itemName") != weapon_name
         and _riven_core(b.get("itemName", "")) == core
+    ]
+    if exact or family:
+        return exact + family
+    imported = _imported_builds()
+    exact = imported.get(weapon_name, [])
+    family = [
+        b
+        for w, builds in imported.items()
+        if w != weapon_name and _riven_core(w) == core
+        for b in builds
     ]
     return exact + family
 

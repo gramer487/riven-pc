@@ -93,13 +93,35 @@ def _norm_weapon(name) -> str:
     return " ".join(str(name).replace("_", " ").replace("-", " ").lower().split())
 
 
+# Variant affixes stripped when matching exceptions — the community sheet's
+# recommendations cover the whole weapon family ("Sobek" includes Kuva Sobek).
+_VARIANT_PREFIXES = ("kuva", "tenet", "coda", "prisma", "mara", "secura",
+                     "vaykor", "telos", "synoid", "sancti", "rakta", "dex",
+                     "ceti", "mutalist", "mk1")
+_VARIANT_SUFFIXES = ("prime", "wraith", "vandal")
+
+
+def _family_name(name) -> str:
+    """Base family of a weapon display name: 'Kuva Sobek' -> 'sobek'."""
+    norm = _norm_weapon(name)
+    for prefix in _VARIANT_PREFIXES:
+        if norm.startswith(prefix + " "):
+            norm = norm[len(prefix) + 1:]
+            break
+    for suffix in _VARIANT_SUFFIXES:
+        if norm.endswith(" " + suffix):
+            norm = norm[: -(len(suffix) + 1)]
+            break
+    return norm
+
+
 def _excepted_stats(weapon, side: str) -> set[str]:
     """Stat identities excepted for the weapon on its 'positives'/'negatives' list."""
     if not weapon:
         return set()
     ident: set[str] = set()
     for wname, entry in _load_exceptions().items():
-        if _norm_weapon(wname) != _norm_weapon(weapon):
+        if _family_name(wname) != _family_name(weapon):
             continue
         if not isinstance(entry, dict):
             continue
@@ -118,6 +140,7 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
     skips them; unmapped api_names are skipped entirely (can't judge).
     Stats on the weapon's trash_exceptions.json entry never flag (e.g.
     -Critical Chance on Laetum/Phenmor/Felarx thrives off non-crits).
+    Exceptions match by weapon family — "Sobek" covers "Kuva Sobek".
     Reasons name the stat only; show_weights (dev mode) appends the weight.
     """
     weights = _load_weights()

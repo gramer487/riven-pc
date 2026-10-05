@@ -12,3 +12,4 @@ torch>=2.0
 Pillow>=10.0
 rapidocr>=3.0
 onnxruntime>=1.18
+tls_client  # overframe.gg importer only (src/overframe.py) — the bot never imports it

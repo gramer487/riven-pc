@@ -37,6 +37,8 @@ GRADE_RANGES: List[Tuple[str, float, float]] = [
 _FACTION_STATS = {
     "damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested",
     "corpus", "grineer", "infested",
+    "damage_vs_orokin", "damage_vs_techrot", "damage_vs_scaldra",
+    "orokin", "techrot", "scaldra",
 }
 
 # ── Bonus/malus multipliers: (pos_count, neg_count) -> (pos_mult, neg_mult) ──
@@ -61,13 +63,16 @@ TYPE_ALIASES: Dict[str, str] = {
 # ── API stat name → base value key ───────────────────────────────────────────
 API_STAT_TO_BASE: Dict[str, str] = {
     "ammo": "Ammo Maximum",
+    "ammo_efficiency": "Ammo Efficiency",
     "ammo_maximum": "Ammo Maximum",
     "attack_speed": "Fire Rate / Attack Speed",
     "base_damage": "Damage / Melee Damage",
     "base_damage_%2F_melee_damage": "Damage / Melee Damage",
     "base_damage_/_melee_damage": "Damage / Melee Damage",
+    "blast_damage": "Blast Damage",
     "chance_to_gain_combo_count": "Additional Combo Count Chance",
     "chance_to_gain_extra_combo_count": "Additional Combo Count Chance",
+    "chance_to_not_gain_combo_count": "Chance to not gain Combo Count",
     "channeling_damage": "Initial Combo",
     "channeling_efficiency": "Heavy Attack Efficiency",
     "cold": "Cold Damage",
@@ -75,6 +80,7 @@ API_STAT_TO_BASE: Dict[str, str] = {
     "combo_chance": "Additional Combo Count Chance",
     "combo_duration": "Combo Duration",
     "corpus": "Damage vs. Corpus",
+    "corrosive_damage": "Corrosive Damage",
     "crit_chance": "Critical Chance",
     "crit_damage": "Critical Damage",
     "critical_chance": "Critical Chance",
@@ -83,6 +89,9 @@ API_STAT_TO_BASE: Dict[str, str] = {
     "damage_vs_corpus": "Damage vs. Corpus",
     "damage_vs_grineer": "Damage vs. Grineer",
     "damage_vs_infested": "Damage vs. Infested",
+    "damage_vs_orokin": "Damage vs. Orokin",
+    "damage_vs_scaldra": "Damage vs. Scaldra",
+    "damage_vs_techrot": "Damage vs. Techrot",
     "electric": "Electricity Damage",
     "electric_damage": "Electricity Damage",
     "finisher": "Finisher Damage",
@@ -90,34 +99,49 @@ API_STAT_TO_BASE: Dict[str, str] = {
     "fire_rate": "Fire Rate / Attack Speed",
     "fire_rate_%2F_attack_speed": "Fire Rate / Attack Speed",
     "fire_rate_/_attack_speed": "Fire Rate / Attack Speed",
+    "gas_damage": "Gas Damage",
     "grineer": "Damage vs. Grineer",
     "heat": "Heat Damage",
     "heat_damage": "Heat Damage",
+    "heavy_attack_damage": "Heavy Attack Damage",
     "heavy_attack_efficiency": "Heavy Attack Efficiency",
+    "heavy_attack_windup_speed": "Heavy Attack Windup Speed",
     "impact": "Impact Damage",
     "impact_damage": "Impact Damage",
     "infested": "Damage vs. Infested",
     "initial_combo": "Initial Combo",
     "magazine": "Magazine Capacity",
     "magazine_capacity": "Magazine Capacity",
+    "magazine_reload_while_holstered": "Magazine Reload While Holstered",
+    "magnetic_damage": "Magnetic Damage",
     "melee_damage": "Damage / Melee Damage",
     "multishot": "Multishot",
+    "orokin": "Damage vs. Orokin",
+    "parry_angle": "Parry Angle",
     "projectile_speed": "Projectile Speed",
     "punch_through": "Punch Through",
     "puncture": "Puncture Damage",
     "puncture_damage": "Puncture Damage",
+    "radiation_damage": "Radiation Damage",
     "range": "Range",
     "recoil": "Weapon Recoil",
     "reload": "Reload Speed",
     "reload_speed": "Reload Speed",
+    "scaldra": "Damage vs. Scaldra",
+    "slam_damage": "Slam Damage",
     "slash": "Slash Damage",
     "slash_damage": "Slash Damage",
     "slide_crit": "Critical Chance for Slide Attack",
     "status": "Status Chance",
     "status_chance": "Status Chance",
+    "status_damage": "Status Damage",
     "status_duration": "Status Duration",
+    "techrot": "Damage vs. Techrot",
     "toxin": "Toxin Damage",
     "toxin_damage": "Toxin Damage",
+    "viral_damage": "Viral Damage",
+    "weak_point_critical_chance": "Weak Point Critical Chance",
+    "weak_point_damage": "Weak Point Damage",
     "weapon_recoil": "Weapon Recoil",
     "zoom": "Zoom",
 }
@@ -125,14 +149,27 @@ API_STAT_TO_BASE: Dict[str, str] = {
 # ── Base stat values by weapon type ──────────────────────────────────────────
 BASE_VALUES: Dict[str, Dict[str, float]] = {
     "Additional Combo Count Chance": {"melee": 58.77},
+    "Ammo Efficiency": {
+        "rifle": 45.0, "shotgun": 45.0, "pistol": 45.0, "archgun": 45.0,
+        "melee": 45.0,
+    },
     "Ammo Maximum": {
         "rifle": 49.95, "shotgun": 90.0, "pistol": 90.0, "archgun": 99.9,
     },
+    "Blast Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
+    "Chance to not gain Combo Count": {"melee": 104.85},
     "Cold Damage": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 119.7,
         "melee": 90.0,
     },
     "Combo Duration": {"melee": 8.1},
+    "Corrosive Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
     "Critical Chance": {
         "rifle": 149.99, "shotgun": 90.0, "pistol": 149.99, "archgun": 99.9,
         "melee": 180.0,
@@ -158,6 +195,18 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 0.45, "shotgun": 0.45, "pistol": 0.45, "archgun": 0.45,
         "melee": 0.45,
     },
+    "Damage vs. Orokin": {
+        "rifle": 0.45, "shotgun": 0.45, "pistol": 0.45, "archgun": 0.45,
+        "melee": 0.45,
+    },
+    "Damage vs. Scaldra": {
+        "rifle": 0.45, "shotgun": 0.45, "pistol": 0.45, "archgun": 0.45,
+        "melee": 0.45,
+    },
+    "Damage vs. Techrot": {
+        "rifle": 0.45, "shotgun": 0.45, "pistol": 0.45, "archgun": 0.45,
+        "melee": 0.45,
+    },
     "Electricity Damage": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 119.7,
         "melee": 90.0,
@@ -167,11 +216,17 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 60.03, "shotgun": 90.0, "pistol": 74.7, "archgun": 60.03,
         "melee": 54.9,
     },
+    "Gas Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
+    "Heavy Attack Damage": {"melee": 119.7},
+    "Heavy Attack Efficiency": {"melee": 73.44},
+    "Heavy Attack Windup Speed": {"melee": 119.7},
     "Heat Damage": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 119.7,
         "melee": 90.0,
     },
-    "Heavy Attack Efficiency": {"melee": 73.44},
     "Impact Damage": {
         "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
         "melee": 119.7,
@@ -180,9 +235,17 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
     "Magazine Capacity": {
         "rifle": 50.0, "shotgun": 50.0, "pistol": 50.0, "archgun": 60.3,
     },
+    "Magazine Reload While Holstered": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0,
+    },
+    "Magnetic Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
     "Multishot": {
         "rifle": 90.0, "shotgun": 119.7, "pistol": 119.7, "archgun": 60.3,
     },
+    "Parry Angle": {"melee": 810.0},
     "Projectile Speed": {"rifle": 90.0, "shotgun": 90.0, "pistol": 90.0},
     "Punch Through": {
         "rifle": 2.7, "shotgun": 2.7, "pistol": 2.7, "archgun": 2.7,
@@ -191,16 +254,25 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
         "melee": 119.7,
     },
+    "Radiation Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
     "Range": {"melee": 1.94},
     "Reload Speed": {
         "rifle": 50.0, "shotgun": 50.0, "pistol": 50.0, "archgun": 99.9,
     },
+    "Slam Damage": {"melee": 119.7},
     "Slash Damage": {
         "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
         "melee": 119.7,
     },
     "Status Chance": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 60.3,
+        "melee": 90.0,
+    },
+    "Status Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
         "melee": 90.0,
     },
     "Status Duration": {
@@ -211,10 +283,24 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 119.7,
         "melee": 90.0,
     },
+    "Viral Damage": {
+        "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
+        "melee": 90.0,
+    },
+    "Weak Point Critical Chance": {
+        "rifle": 247.5, "shotgun": 247.5, "pistol": 247.5, "archgun": 247.5,
+        "melee": 247.5,
+    },
+    "Weak Point Damage": {
+        "rifle": 225.0, "shotgun": 225.0, "pistol": 225.0, "archgun": 225.0,
+        "melee": 225.0,
+    },
     "Weapon Recoil": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
     },
-    "Zoom": {"rifle": 59.99, "pistol": 80.1, "archgun": 59.99},
+    "Zoom": {
+        "rifle": 59.99, "shotgun": 41.99, "pistol": 80.1, "archgun": 59.99,
+    },
 }
 
 

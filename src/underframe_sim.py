@@ -10,9 +10,12 @@ cached dict lookup).
 import json
 import logging
 import os
+import re
 import subprocess
 import time
+import unicodedata
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 
@@ -354,14 +357,41 @@ def run_sim(request: dict, timeout: int = SIM_TIMEOUT) -> dict:
     return result
 
 
+def _build_url(build: dict) -> str | None:
+    """Link to the build's source page.
+
+    Imported builds carry their overframe.gg page in `source_url`;
+    otherwise underframe.site: featured_builds/<slug>. Falls back to
+    slugifying the build name exactly like the site's slugifyBuildName
+    (strip diacritics, keep only A-Za-z0-9, spaces/underscores become
+    dashes). None when there is no name or slug to build a link from.
+    """
+    if build.get("source_url"):
+        return build["source_url"]
+    slug = build.get("slug")
+    if not slug and build.get("name"):
+        text = unicodedata.normalize("NFKD", str(build["name"]))
+        text = "".join(c for c in text if not unicodedata.combining(c))
+        text = re.sub(r"[^A-Za-z0-9\s_-]", "", text)
+        text = re.sub(r"[\s_]+", "-", text)
+        text = re.sub(r"-+", "-", text).strip("-")
+        slug = text or None
+    if not slug:
+        return None
+    return f"https://www.underframe.site/featured_builds/{quote(slug)}"
+
+
 def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
-             build: dict | None = None) -> dict:
+             build: dict | None = None, fire_mode: str | None = None) -> dict:
     """Single entry point for the bot: OCR result -> slot-sweep verdicts.
 
     build=None runs the default build (trusted/family/heuristic);
-    otherwise the given build is simulated. Returns {"ok": True,
-    build_title, build_source, riven_type, scenarios, warnings,
-    missing_mods, timing_ms} or {"ok": False, reason, detail}.
+    otherwise the given build is simulated. fire_mode names the weapon
+    fire mode to sim ("Slam Attack", "Incarnon Form", ...); None lets
+    the incarnon auto-override decide. Returns {"ok": True,
+    build_title, build_url, build_source, riven_type, fire_mode,
+    fire_modes, scenarios, warnings, missing_mods, timing_ms} or
+    {"ok": False, reason, detail}.
     """
     if build is None:
         build = underframe.get_default_build(weapon)
@@ -387,6 +417,7 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
     else:
         build_source = "heuristic"
         build_title = f"{weapon} — generated build"
+    build_url = _build_url(build)
 
     try:
         ensure_assets()
@@ -413,11 +444,14 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
         "lockedMods": _locked_mods(weapon),
     }
     # The site's fire-mode dropdown has no DOM headless, so the runner
-    # always sims fire_modes[0] ("Normal Attack"). Builds with the
+    # always sims fire_modes[0] ("Normal Attack"). An explicit fire_mode
+    # (from the bot's Fire Mode dropdown) wins; otherwise builds with the
     # incarnon active are meant to be read in Incarnon Form (that's the
     # number underframe.site shows for them) — sim that mode instead.
     # The runner falls back to its default if the weapon lacks the mode.
-    if build.get("incarnon", {}).get("evolution_1_active"):
+    if fire_mode:
+        request["fireMode"] = fire_mode
+    elif build.get("incarnon", {}).get("evolution_1_active"):
         request["fireMode"] = "Incarnon Form"
     try:
         result = run_sim(request)
@@ -447,9 +481,12 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
     return {
         "ok": True,
         "build_title": build_title,
+        "build_url": build_url,
         "build_weapon": build.get("itemName"),
         "build_source": build_source,
         "riven_type": result.get("rivenType"),
+        "fire_mode": result.get("fireMode"),
+        "fire_modes": result.get("fireModes") or [],
         "scenarios": result.get("scenarios") or [],
         "warnings": warnings,
         "missing_mods": result.get("missingMods") or [],

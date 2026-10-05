@@ -35,10 +35,11 @@ The main command. Paste a riven screenshot (or an image URL):
 1. OCR extracts weapon, stats, rolls, and MR (1-4s)
 2. A **grades embed** goes out immediately (per-stat grade letters, dispo-aware)
 3. In parallel, the bot fetches underframe.site's community builds for the weapon and runs a **DPS slot sweep**: baseline vs the riven swapped into every main slot, 20 seeded simulation samples per variant
-4. The original message is edited with the final embed: build title, grades, and per scenario **"Best slot (conditionals)"** + **"Best slot (no conditionals)"** — e.g. `Slot 6 (Primed Point Blank) — +72.0% DPS\n26,432 → 45,452 DPS (Incarnon Form)`, or **"Your riven is not slottable."**
+4. The original message is edited with the final embed: build title (hyperlinked to the build's page on underframe.site), grades, and per scenario **"Best slot (conditionals)"** + **"Best slot (no conditionals)"** — e.g. `Slot 6 (Primed Point Blank) — +72.0% DPS\n26,432 → 45,452 DPS (Incarnon Form)`, or **"Your riven is not slottable."**
 5. A **build dropdown** (up to 25 community builds) lets you re-sim the riven against any other build for the weapon
+6. A **fire-mode dropdown** (when the weapon has more than one mode) re-sims in any mode the site exposes — Normal Attack, Slam Attack, Incarnon Form, … — so slam-based melees get their real number instead of a hardcoded exception (the stance combo follows the chosen mode)
 
-**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2 or a curse with weight ≥ 9 marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict. **Weapon exceptions:** `data/trash_exceptions.json` exempts stats per weapon — e.g. −Critical Chance never flags trash on Laetum/Phenmor/Felarx/Kuva Nukor, which thrive on non-crits.
+**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2 or a curse with weight ≥ 9 marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict. **Weapon exceptions:** `data/trash_exceptions.json` exempts stats per weapon — e.g. −Critical Chance never flags trash on Laetum/Phenmor/Felarx/Verglas, which thrive on non-crits. Exceptions match by weapon family — a Sobek entry covers Kuva Sobek, Strun covers Strun Prime.
 
 The embed shows a field for every scenario: the default Grineer dummy, plus one per faction stat on the riven (e.g. a `Damage vs. Corpus` riven gets both). Incarnon builds are simmed in **Incarnon Form** (labeled in the field) — that's the number underframe.site displays.
 
@@ -65,7 +66,7 @@ Right-click any message containing a riven screenshot → OCR → grades embed w
 The bot **does not reimplement Warframe math** — it downloads underframe.site's actual `script.js` (46K+ lines of stat pipeline) and `dps_calculator.wasm`, loads them in a Node subprocess ([src/sim_runner.js](src/sim_runner.js)) behind a minimal DOM shim, and calls the site's own `getStatsForBuild` / `calculate_dps_wasm` functions.
 
 - **Deterministic**: 20 Monte-Carlo samples per variant with the same seed set for every variant (paired sampling) — the same riven grades identically every run.
-- **Builds**: the weapon's community builds from underframe.site (exact weapon first, then riven-family builds). No generated builds.
+- **Builds**: the weapon's community builds from underframe.site (exact weapon first, then riven-family builds). No generated builds. For weapons underframe.site has no builds for, the bot falls back to cached **Ninjase** builds imported from overframe.gg ([src/overframe.py](src/overframe.py), cached in `data/builds.db` — the only creator whose builds are imported).
 - **Riven conversion**: OCR values are converted to the site's stored fractions (`signed_fraction / (disposition × (rank+1)/9)`), using the OCR'd weapon's disposition.
 - **Fidelity details**: build external buffs (External Serration, Nourish), primed external statuses, initial combo, live combo counter, Blood Rush/Weeping Wounds/Gladiator scaling, and incarnon fire modes are all modeled exactly as the site models them.
 - **Assets**: `script.js` + wasm cached in `data/underframe_assets/` (gitignored), re-checked against the site's deploy version hourly; `data/underframe_data.json` caches the mod/build database (24h).
@@ -83,6 +84,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── collected_db.py           # SQLite DB for user OCR submissions
 │   ├── underframe.py             # underframe.site data: community builds, dispositions
 │   ├── underframe_sim.py         # DPS sim driver: asset cache, riven conversion, Node subprocess
+│   ├── overframe.py              # Ninjase-build importer (manual sweep → data/builds.db)
 │   ├── trash_detector.py         # Trash gate: stat-weight scoring + warframe.market base value
 │   ├── sim_runner.js             # Node runner — site's script.js + wasm behind a DOM shim
 │   └── …                         # Legacy pricing modules (inference.py, model_formula.py, …) — on main
@@ -92,6 +94,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── trash_exceptions.json     # Trash-gate exemptions: weapon → stats that never flag
 │   ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
 │   ├── underframe_assets/        # script.js + dps_calculator.wasm (gitignored)
+│   ├── builds.db                 # imported Ninjase builds for uncovered weapons (gitignored)
 │   ├── user_collected.db         # User OCR submissions (gitignored)
 │   └── …                         # Grade/OCR reference data (dispo, weapons, stat weights, CSV)
 ├── README.md

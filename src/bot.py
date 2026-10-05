@@ -442,7 +442,7 @@ def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | Non
     Returns
     -------
     {
-        "grades": {api_name: grade_letter},
+        "grades": {api_name: (grade_letter, grade_pct)},
         "best_variant": str | None,   # variant with least error%
         "best_error": float | None,   # total error% for best variant
     }
@@ -469,7 +469,8 @@ def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | Non
         try:
             grades = _grader.calculate_grades(auction)
             return {
-                "grades": {g["url_name"]: g["grade_letter"] for g in grades if g.get("grade_letter")},
+                "grades": {g["url_name"]: (g["grade_letter"], g.get("grade_pct"))
+                           for g in grades if g.get("grade_letter")},
                 "best_variant": None,
                 "best_error": None,
             }
@@ -477,10 +478,21 @@ def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | Non
             return {"grades": {}, "best_variant": None, "best_error": None}
 
     return {
-        "grades": {g["url_name"]: g["grade_letter"] for g in result["grades"] if g.get("grade_letter")},
+        "grades": {g["url_name"]: (g["grade_letter"], g.get("grade_pct"))
+                   for g in result["grades"] if g.get("grade_letter")},
         "best_variant": result.get("best_variant"),
         "best_error": result.get("best_error"),
     }
+
+
+def _grade_suffix(grade_entry) -> str:
+    """Suffix for a (grade_letter, grade_pct) entry: ' | +13.3% [S]'."""
+    if not grade_entry:
+        return ""
+    letter, pct = grade_entry
+    if pct is None:
+        return f" `[{letter}]`"
+    return f" | {pct:+.1f}% `[{letter}]`"
 
 
 def _build_stat_lines(pos_entries: list, neg_entry: dict | None,
@@ -490,15 +502,20 @@ def _build_stat_lines(pos_entries: list, neg_entry: dict | None,
     for p in pos_entries:
         api = p.get("api_name", "?")
         name = _stat_display_name(api)
-        grade = grade_lookup.get(api, "")
-        grade_str = f" `[{grade}]`" if grade else ""
-        lines.append(f"+{_format_stat_value(p)} {name}{grade_str}")
+        grade_entry = grade_lookup.get(api)
+        if grade_entry is None:
+            # grade dict is keyed by resolved name; raw alias (e.g. "damage"
+            # -> base_damage_%2F_melee_damage) misses the direct lookup
+            grade_entry = grade_lookup.get(_grader.resolve_stat(api))
+        lines.append(f"+{_format_stat_value(p)} {name}{_grade_suffix(grade_entry)}")
 
     if neg_entry:
         api = neg_entry.get("api_name", "?")
         name = _stat_display_name(api)
-        grade = grade_lookup.get(api, "")
-        grade_str = f" `[{grade}]`" if grade else ""
+        grade_entry = grade_lookup.get(api)
+        if grade_entry is None:
+            grade_entry = grade_lookup.get(_grader.resolve_stat(api))
+        grade_str = _grade_suffix(grade_entry)
         val_str = _format_stat_value(neg_entry)
         if neg_entry.get("_faction_multiplier") is not None:
             lines.append(f"{val_str} {name}{grade_str}")
@@ -572,7 +589,8 @@ def _build_grade_embed(ocr_result: dict, image_url: str = None):
 
 # ── Appraise (grades + DPS slot sweep) ───────────────────────────────────────
 
-def _appraise_sim(weapon: str, ocr_result: dict, build: dict | None = None) -> dict:
+def _appraise_sim(weapon: str, ocr_result: dict, build: dict | None = None,
+                  fire_mode: str | None = None) -> dict:
     """Run the slot sweep in the sim pool; never raises."""
     if build is None:
         return {
@@ -585,7 +603,7 @@ def _appraise_sim(weapon: str, ocr_result: dict, build: dict | None = None) -> d
             "warnings": [],
         }
     try:
-        return underframe_sim.appraise(weapon, ocr_result, build=build)
+        return underframe_sim.appraise(weapon, ocr_result, build=build, fire_mode=fire_mode)
     except requests.RequestException:
         return {
             "ok": False,
@@ -626,7 +644,8 @@ class BuildSelectView(discord.ui.View):
 
     def __init__(self, weapon: str, ocr_result: dict, builds: list,
                  current_index: int, image_url: str = None,
-                 extra_button: discord.ui.Button = None, dev: bool = False):
+                 extra_button: discord.ui.Button = None, dev: bool = False,
+                 fire_modes: list = None, fire_mode: str = None):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
@@ -634,12 +653,22 @@ class BuildSelectView(discord.ui.View):
         self.current_index = current_index
         self.image_url = image_url
         self.dev = dev
-        self.select = discord.ui.Select(
-            options=self._options(),
-            placeholder=f"Build: {_build_title(builds[current_index], weapon)}"[:150],
-        )
-        self.select.callback = self.on_select
-        self.add_item(self.select)
+        self.fire_modes = list(fire_modes or [])
+        self.fire_mode = fire_mode or (self.fire_modes[0] if self.fire_modes else None)
+        if len(builds) >= 2:
+            self.select = discord.ui.Select(
+                options=self._options(),
+                placeholder=f"Build: {_build_title(builds[current_index], weapon)}"[:150],
+            )
+            self.select.callback = self.on_select
+            self.add_item(self.select)
+        if len(self.fire_modes) >= 2:
+            self.fire_select = discord.ui.Select(
+                options=self._fire_options(),
+                placeholder=f"Fire Mode: {self.fire_mode}"[:150],
+            )
+            self.fire_select.callback = self.on_fire_select
+            self.add_item(self.fire_select)
         if extra_button is not None:
             self.add_item(extra_button)
 
@@ -653,15 +682,39 @@ class BuildSelectView(discord.ui.View):
             for i, b in enumerate(self.builds)
         ]
 
+    def _fire_options(self) -> list:
+        return [
+            discord.SelectOption(
+                label=mode[:100],
+                value=mode,
+                default=(mode == self.fire_mode),
+            )
+            for mode in self.fire_modes
+        ]
+
     async def on_select(self, interaction: discord.Interaction):
         index = int(self.select.values[0])
         await interaction.response.defer()
         sim = await asyncio.get_event_loop().run_in_executor(
             _sim_executor, _appraise_sim, self.weapon, self.ocr_result, self.builds[index],
+            self.fire_mode,
         )
         self.current_index = index
         self.select.placeholder = f"Build: {_build_title(self.builds[index], self.weapon)}"[:150]
         self.select.options = self._options()
+        embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
+                                      show_warnings=self.dev)
+        await interaction.edit_original_response(embed=embed, view=self)
+
+    async def on_fire_select(self, interaction: discord.Interaction):
+        self.fire_mode = self.fire_select.values[0]
+        await interaction.response.defer()
+        sim = await asyncio.get_event_loop().run_in_executor(
+            _sim_executor, _appraise_sim, self.weapon, self.ocr_result,
+            self.builds[self.current_index], self.fire_mode,
+        )
+        self.fire_select.placeholder = f"Fire Mode: {self.fire_mode}"[:150]
+        self.fire_select.options = self._fire_options()
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
                                       show_warnings=self.dev)
         await interaction.edit_original_response(embed=embed, view=self)
@@ -727,6 +780,8 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
 
     if sim_ok:
         title = sim["build_title"]
+        if sim.get("build_url"):
+            title = f"[{title}]({sim['build_url']})"
         description = f"{display_weapon} • MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls"
         if sim.get("build_source") == "family":
             description += f" • family build: {sim.get('build_weapon') or sim['build_title']}"
@@ -874,9 +929,12 @@ class TrashNoteView(discord.ui.View):
                                       show_warnings=self.dev)
         back = BackToTrashButton(self.weapon, self.ocr_result, self.reasons,
                                  self.price, image_url=self.image_url, dev=self.dev)
-        if len(builds) >= 2:
+        fire_modes = (sim or {}).get("fire_modes") or []
+        fire_mode = (sim or {}).get("fire_mode")
+        if len(builds) >= 2 or len(fire_modes) >= 2:
             view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
-                                   self.image_url, extra_button=back, dev=self.dev)
+                                   self.image_url, extra_button=back, dev=self.dev,
+                                   fire_modes=fire_modes, fire_mode=fire_mode)
         else:
             view = discord.ui.View(timeout=300)
             view.add_item(back)
@@ -1150,8 +1208,14 @@ def main():
 
         embed = _build_appraise_embed(ocr_result, sim, image_url=image_url,
                                       show_warnings=dev is not None)
-        view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
-                               dev=dev is not None) if len(builds) >= 2 else None
+        fire_modes = (sim or {}).get("fire_modes") or []
+        fire_mode = (sim or {}).get("fire_mode")
+        if len(builds) >= 2 or len(fire_modes) >= 2:
+            view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
+                                   dev=dev is not None, fire_modes=fire_modes,
+                                   fire_mode=fire_mode)
+        else:
+            view = None
         await interaction.edit_original_response(embed=embed, view=view)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────

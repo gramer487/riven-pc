@@ -18,7 +18,7 @@
     "harmless": true
   },
   "cold_damage": {
-    "positive_weight": 2,
+    "positive_weight": 3,
     "note": "Cold Damage. Good elemental, harmful to lose as negative.",
     "harmless": false
   },
@@ -35,6 +35,36 @@
   "toxin_damage": {
     "positive_weight": 8,
     "note": "Toxin Damage. Good elemental, bypasses shields.",
+    "harmless": false
+  },
+  "blast_damage": {
+    "positive_weight": 6,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "corrosive_damage": {
+    "positive_weight": 8,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "gas_damage": {
+    "positive_weight": 3,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "magnetic_damage": {
+    "positive_weight": 3,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "radiation_damage": {
+    "positive_weight": 3,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "viral_damage": {
+    "positive_weight": 8,
+    "note": "NEW - fill weights.",
     "harmless": false
   },
   "impact_damage": {
@@ -79,6 +109,24 @@
     "note": "Damage vs Infested. Least relevant faction. Negligible as negative.",
     "harmless": false
   },
+  "damage_vs_orokin": {
+    "positive_weight": 0,
+    "negative_weight": 9,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "damage_vs_scaldra": {
+    "positive_weight": 0,
+    "negative_weight": 9,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "damage_vs_techrot": {
+    "positive_weight": 0,
+    "negative_weight": 9,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
   "fire_rate_%2F_attack_speed": {
     "positive_weight": 8,
     "negative_weight": 10,
@@ -97,10 +145,22 @@
     "note": "Status Chance. Essential on status builds. Harmful to lose on primer/CO builds.",
     "harmless": false
   },
+  "status_damage": {
+    "positive_weight": 8,
+    "negative_weight": 10,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
   "status_duration": {
     "positive_weight": 0,
     "negative_weight": 10,
     "note": "Status Duration. Situational. Can be harmful on slash builds (delays ticks).",
+    "harmless": false
+  },
+  "ammo_efficiency": {
+    "positive_weight": 4,
+    "negative_weight": 10,
+    "note": "NEW - fill weights.",
     "harmless": false
   },
   "ammo_maximum": {
@@ -114,6 +174,12 @@
     "negative_weight": 4,
     "note": "Magazine Capacity. QoL positive. Harmful negative on most weapons. Harmless on single-shot mag / battery.",
     "harmless": true
+  },
+  "magazine_reload_while_holstered": {
+    "positive_weight": 0,
+    "negative_weight": 5,
+    "note": "NEW - fill weights.",
+    "harmless": false
   },
   "reload_speed": {
     "positive_weight": 0,
@@ -144,6 +210,18 @@
     "note": "Zoom. Worthless positive. +Zoom as negative is entirely harmless.",
     "harmless": true
   },
+  "weak_point_critical_chance": {
+    "positive_weight": 3,
+    "negative_weight": 8,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "weak_point_damage": {
+    "positive_weight": 5,
+    "negative_weight": 8,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
   "combo_duration": {
     "positive_weight": 0,
     "negative_weight": 5,
@@ -162,6 +240,30 @@
     "note": "Range. Essential on melee. Devastating as negative.",
     "harmless": false
   },
+  "heavy_attack_damage": {
+    "positive_weight": 6,
+    "negative_weight": 9,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "heavy_attack_windup_speed": {
+    "positive_weight": 2,
+    "negative_weight": 8,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "parry_angle": {
+    "positive_weight": 2,
+    "negative_weight": 5,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
+  "slam_damage": {
+    "positive_weight": 8,
+    "negative_weight": 10,
+    "note": "NEW - fill weights.",
+    "harmless": false
+  },
   "channeling_damage": {
     "positive_weight": 8,
     "note": "Initial Combo. Essential for heavy attack / gunblade builds. Harmful to lose.",
@@ -177,6 +279,11 @@
     "positive_weight": 0,
     "negative_weight": 10,
     "note": "Combo Count Chance. Good on light attack combo builds. Situationally harmful.",
+    "harmless": false
+  },
+  "chance_to_not_gain_combo_count": {
+    "negative_weight": 9,
+    "note": "NEW - fill weights.",
     "harmless": false
   }
 }
