@@ -321,7 +321,10 @@ def convert_build(build: dict, id2item: dict, id2mod: dict, ud: dict):
         "itemName": weapon_name,
         "type": btype,
         "name": build.get("title") or weapon_name,
-        "source_url": f"https://overframe.gg/builds/{build.get('id')}/",
+        # the API's own url field is the canonical build page; /builds/{id}/
+        # 307-redirects to a generic item page, so never synthesize that
+        "source_url": OF_BASE + (build.get("url")
+                                 or f"/build/{build.get('id')}/"),
         "score": build.get("score") or 0,
         "mods": mods,
         "arcanes": arcanes,

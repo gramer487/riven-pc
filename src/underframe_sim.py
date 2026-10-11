@@ -159,7 +159,7 @@ def _riven_type(weapon: str) -> str | None:
 
 def _map_stat(api_name: str, riven_type: str) -> str | None:
     """OCR api_name -> site riven-stat name, or None if unknown."""
-    if api_name == "damage":
+    if api_name in ("damage", "base_damage_/_melee_damage", "base_damage_%2F_melee_damage"):
         return "Melee Damage" if riven_type == "Melee" else "BaseDamage"
     return STAT_NAME_MAP.get(api_name)
 

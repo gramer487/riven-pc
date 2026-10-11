@@ -94,7 +94,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── trash_exceptions.json     # Trash-gate exemptions: weapon → stats that never flag
 │   ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
 │   ├── underframe_assets/        # script.js + dps_calculator.wasm (gitignored)
-│   ├── builds.db                 # imported Ninjase builds for uncovered weapons (gitignored)
+│   ├── builds.db                 # imported Ninjase builds for uncovered weapons (committed — refresh with src/overframe.py)
 │   ├── user_collected.db         # User OCR submissions (gitignored)
 │   └── …                         # Grade/OCR reference data (dispo, weapons, stat weights, CSV)
 ├── README.md

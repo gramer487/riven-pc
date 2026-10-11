@@ -241,7 +241,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum); matched by weapon family | Manual |
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp; also the importer's `of_catalogs.json` (overframe item/mod catalogue cache, 7d TTL) | 1h version re-check, stale-assets fallback (gitignored) |
-| `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Manual sweep `python src/overframe.py --import` (gitignored) |
+| `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Committed — no TTL, refreshed by the manual sweep `python src/overframe.py --import` |
 | `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
 | `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |

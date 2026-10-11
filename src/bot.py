@@ -571,7 +571,7 @@ def _build_grade_embed(ocr_result: dict, image_url: str = None):
     best_variant = grade_info.get("best_variant")
 
     display_weapon = best_variant or weapon.replace("_", " ").title()
-    embed = discord.Embed(title=display_weapon, color=0x3498DB)
+    embed = discord.Embed(title=display_weapon, color=0x5C0ABF)
 
     if image_url:
         embed.set_thumbnail(url=image_url)
@@ -778,10 +778,10 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
     display_weapon = best_variant or weapon.replace("_", " ").title()
     sim_ok = bool(sim and sim.get("ok"))
 
+    title_url = None
     if sim_ok:
         title = sim["build_title"]
-        if sim.get("build_url"):
-            title = f"[{title}]({sim['build_url']})"
+        title_url = sim.get("build_url")
         description = f"{display_weapon} • MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls"
         if sim.get("build_source") == "family":
             description += f" • family build: {sim.get('build_weapon') or sim['build_title']}"
@@ -789,7 +789,7 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
         title = display_weapon
         description = f"MR {ocr_result.get('mr') or '?'} • Rank {rank} • {ocr_result.get('rolls') or 0} rolls"
 
-    embed = discord.Embed(title=title, description=description, color=0x3498DB)
+    embed = discord.Embed(title=title, url=title_url, description=description, color=0x5C0ABF)
 
     if image_url:
         embed.set_thumbnail(url=image_url)
