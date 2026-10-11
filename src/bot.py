@@ -22,7 +22,7 @@ import requests
 
 # Sibling imports
 from ocr import process_riven_image, init_ocr
-from collected_db import init_db as init_collected_db, insert_submission, get_user_stats, get_global_stats
+from collected_db import init_db as init_collected_db, get_global_stats
 from grading import GradeCalculator
 import underframe
 import underframe_sim
@@ -36,7 +36,7 @@ _executor = ThreadPoolExecutor(max_workers=2)
 # Separate pool for DPS simulations — don't queue them behind OCR work
 _sim_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sim")
 
-# ── User whitelist ─────────────────────────────────────────────────────────────
+# ── /auth allow-list (owner-managed) ──────────────────────────────────────────
 
 _ALLOWED_USERS_PATH = Path(__file__).parent.parent / "data" / "allowed_users.json"
 
@@ -48,12 +48,6 @@ def _load_allowed_users() -> set:
             return set(data.get("user_ids", []))
     except Exception:
         return set()
-
-def _is_allowed(interaction: discord.Interaction) -> bool:
-    """Check if the interaction user is in the whitelist."""
-    user_id = str(interaction.user.id)
-    allowed = _load_allowed_users()
-    return user_id in allowed
 
 def _save_allowed_users(user_ids: set) -> None:
     """Persist the allowed user ID set to allowed_users.json."""
@@ -67,59 +61,10 @@ def _is_owner(interaction: discord.Interaction) -> bool:
     return bool(owner_id) and str(interaction.user.id) == owner_id.strip()
 
 
-# ── OCR Context Menu & Modal ──────────────────────────────────────────────────
-
-def _build_ocr_summary(ocr_result: dict) -> str:
-    """Build a human-readable summary of OCR results for the modal."""
-    if "error" in ocr_result:
-        return "OCR failed to read any text from the image."
-
-    lines = []
-
-    weapon = ocr_result.get("weapon")
-    if weapon:
-        lines.append(f"**Weapon:** {weapon.title()}")
-    else:
-        lines.append("**Weapon:** not detected")
-
-    positives = ocr_result.get("positives", [])
-    if positives:
-        for i, p in enumerate(positives, 1):
-            name = p.get("api_name") or p.get("ocr_name", "?")
-            lines.append(f"**Pos {i}:** +{_format_stat_value(p)} {name.replace('_', ' ').title()}")
-    else:
-        lines.append("**Positives:** none detected")
-
-    neg = ocr_result.get("negative")
-    if neg:
-        name = neg.get("api_name") or neg.get("ocr_name", "?")
-        if neg.get("_faction_multiplier") is not None:
-            lines.append(f"**Neg:** {_format_stat_value(neg)} {name.replace('_', ' ').title()}")
-        else:
-            lines.append(f"**Neg:** -{_format_stat_value(neg)} {name.replace('_', ' ').title()}")
-    else:
-        lines.append("**Negative:** none detected")
-
-    rolls = ocr_result.get("rolls")
-    if rolls is not None:
-        lines.append(f"**Rolls:** {rolls}")
-
-    mr = ocr_result.get("mr")
-    if mr is not None:
-        lines.append(f"**MR:** {mr}")
-
-    confidence = ocr_result.get("confidence_score", ocr_result.get("avg_confidence", 0))
-    lines.append(f"**Confidence Score:** {confidence:.0%}")
-
-    if ocr_result.get("needs_review"):
-        reasons = "\n".join(f"• {r}" for r in ocr_result.get("review_reasons", []))
-        lines.append(f"\n⚠️ **Needs Review:**\n{reasons}")
-
-    return "\n".join(lines)
-
+# ── OCR Context Menu ── ──────────────────────────────────────────────────
 
 # Common stat display names users will recognize.
-# Maps API name → human-readable label (used for corrections field defaults).
+# Maps API name → human-readable label (used by the grade embed).
 _STAT_DISPLAY_NAMES = {
     "critical_chance": "Critical Chance",
     "critical_damage": "Critical Damage",
@@ -172,202 +117,6 @@ def _stat_display_name(api_name: str) -> str:
         return _STAT_DISPLAY_NAMES[api_name]
     # Fallback: replace underscores with spaces, title case
     return api_name.replace("_", " ").title()
-
-
-def _build_corrections_default(ocr_result: dict) -> str:
-    """Build a compact editable corrections text from OCR results.
-
-    Users see human-readable names and can type common abbreviations:
-        # Edit any value that's wrong, then submit
-        weapon=torid
-        +Critical Chance=187.5
-        +Critical Damage=120.0
-        -Zoom=45.0
-        rolls=14
-        mr=16
-
-    You can use short names too: cc, cd, ms, dmg, as, etc.
-    """
-    if "error" in ocr_result:
-        return (
-            "# OCR failed — enter stats below, one per line:\n"
-            "#   weapon=name\n"
-            "#   +stat name=value\n"
-            "#   -stat name=value\n"
-            "#   rolls=N\n"
-            "#   mr=N\n"
-            "# Common abbreviations: cc, cd, ms, dmg, tox, heat, cold, elec,\n"
-            "#   imp, punc, slash, sc, sd, pt, rls, mag, zoom, range, as, fr\n"
-        )
-
-    lines = [
-        "# Edit any incorrect value, then submit.",
-        "# Stat names can be shortened (cc, cd, ms, dmg, etc).",
-        "# Lines starting with # are ignored.",
-    ]
-
-    weapon = ocr_result.get("weapon")
-    lines.append(f"weapon={weapon}" if weapon else "weapon=???")
-
-    for p in ocr_result.get("positives", []):
-        api_name = p.get("api_name") or p.get("ocr_name", "?")
-        display = _stat_display_name(api_name)
-        lines.append(f"+{display}={_format_stat_value(p)}")
-
-    neg = ocr_result.get("negative")
-    if neg:
-        api_name = neg.get("api_name") or neg.get("ocr_name", "?")
-        display = _stat_display_name(api_name)
-        lines.append(f"-{display}={_format_stat_value(neg)}")
-
-    rolls = ocr_result.get("rolls")
-    lines.append(f"rolls={rolls}" if rolls is not None else "rolls=?")
-
-    mr = ocr_result.get("mr")
-    lines.append(f"mr={mr}" if mr is not None else "mr=?")
-
-    return "\n".join(lines)
-
-
-def _did_user_edit_corrections(submitted: str, default: str) -> bool:
-    """Check if the user actually edited the corrections field."""
-    # Strip comments and whitespace, compare content
-    def normalize(text: str) -> str:
-        lines = []
-        for line in text.strip().split("\n"):
-            line = line.strip()
-            if line and not line.startswith("#"):
-                lines.append(line)
-        return "\n".join(lines)
-    return normalize(submitted) != normalize(default)
-
-
-class ValuationModal(discord.ui.Modal):
-    """Modal for user to review OCR results and submit their valuation."""
-
-    def __init__(self, ocr_result: dict, image_url: str):
-        title = "Price Check Riven"
-        super().__init__(title=title)
-
-        self.ocr_result = ocr_result
-        self.image_url = image_url
-
-        # OCR summary — pre-filled paragraph so the user can see what
-        # was detected before they submit their valuation
-        summary = _build_ocr_summary(ocr_result)
-        self.ocr_summary = discord.ui.TextInput(
-            label="OCR Results (verify below)",
-            default=summary[:4000] if summary else "OCR failed — no results",
-            required=False,
-            max_length=4000,
-            style=discord.TextStyle.paragraph,
-        )
-        self.add_item(self.ocr_summary)
-
-        # Corrections — pre-filled with OCR stats in editable format
-        self._corrections_default = _build_corrections_default(ocr_result)
-        self.corrections = discord.ui.TextInput(
-            label="Corrections (edit if OCR is wrong)",
-            default=self._corrections_default[:4000],
-            required=False,
-            max_length=4000,
-            style=discord.TextStyle.paragraph,
-            placeholder="Edit any incorrect values above, then submit",
-        )
-        self.add_item(self.corrections)
-
-        # Valuation field
-        self.valuation = discord.ui.TextInput(
-            label="Your Valuation",
-            placeholder="e.g. trash, trash+150, 4500, 12000",
-            required=True,
-            max_length=100,
-            style=discord.TextStyle.short,
-        )
-        self.add_item(self.valuation)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        await interaction.response.defer(ephemeral=True)
-
-        user_valuation = self.valuation.value.strip()
-        user_id = str(interaction.user.id)
-        username = str(interaction.user)
-
-        # Only store corrections if the user actually edited the defaults
-        corrections_text = self.corrections.value.strip()
-        has_corrections = _did_user_edit_corrections(
-            corrections_text, self._corrections_default
-        )
-
-        # Save to database
-        row_id = insert_submission(
-            user_id=user_id,
-            username=username,
-            user_valuation=user_valuation,
-            ocr_result=self.ocr_result,
-            image_url=self.image_url,
-            server_id=str(interaction.guild_id) if interaction.guild_id else None,
-            channel_id=str(interaction.channel_id),
-            corrections_raw=corrections_text if has_corrections else None,
-        )
-
-        # Build confirmation embed
-        embed = discord.Embed(
-            title="Riven Submitted",
-            description=f"Valuation: **{user_valuation}**",
-            color=0xFF3366,
-        )
-        embed.add_field(name="Submission ID", value=str(row_id), inline=True)
-
-        weapon = self.ocr_result.get("weapon")
-        if weapon:
-            embed.add_field(name="Weapon", value=weapon.title(), inline=True)
-
-        if has_corrections:
-            embed.add_field(
-                name="Corrections",
-                value="✅ User-provided corrections saved",
-                inline=False,
-            )
-
-        if self.ocr_result.get("needs_review"):
-            embed.add_field(
-                name="Status",
-                value="⚠️ Flagged for manual review",
-                inline=False,
-            )
-
-        # Show user stats
-        stats = get_user_stats(user_id)
-        embed.set_footer(text=f"You've submitted {stats['total']} riven(s) | Thanks for contributing!")
-
-        await interaction.followup.send(embed=embed, ephemeral=True)
-
-
-class OCRResultsView(discord.ui.View):
-    """View with a button to open the valuation modal."""
-
-    def __init__(self, ocr_result: dict, image_url: str):
-        super().__init__(timeout=600)  # 10 minutes
-        self.ocr_result = ocr_result
-        self.image_url = image_url
-
-    @discord.ui.button(
-        label="Submit Valuation",
-        style=discord.ButtonStyle.primary,
-        emoji="💰",
-    )
-    async def submit_valuation(self, interaction: discord.Interaction, button: discord.ui.Button):
-        if not _is_allowed(interaction):
-            await interaction.response.send_message("Not authorized.", ephemeral=True)
-            return
-        modal = ValuationModal(self.ocr_result, self.image_url)
-        await interaction.response.send_modal(modal)
-
-    async def on_timeout(self):
-        """Disable the button after timeout."""
-        for item in self.children:
-            item.disabled = True
 
 
 def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
@@ -431,7 +180,7 @@ def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
             inline=False,
         )
 
-    embed.set_footer(text="Click 'Submit Valuation' below to price this riven")
+    embed.set_footer(text="Use /appraise for grades, prices, and DPS sim")
     return embed
 
 
@@ -975,11 +724,13 @@ def main():
 
     # ── Slash command: /stats ──────────────────────────────────────────────
 
-    @tree.command(name="stats", description="How many rivens have been price checked")
+    @tree.command(name="stats", description="How many rivens have been price checked (owner only)")
     @app_commands.describe(invisible="Only you can see the result (default: Yes)")
     async def stats_command(interaction: discord.Interaction, invisible: bool = True):
-        if not _is_allowed(interaction):
-            await interaction.response.send_message("Not authorized.", ephemeral=True)
+        if not _is_owner(interaction):
+            await interaction.response.send_message(
+                "You are not authorized to use this command.", ephemeral=True
+            )
             return
         await interaction.response.defer(ephemeral=invisible)
 
@@ -1073,9 +824,6 @@ def main():
         url: str = None,
         invisible: bool = True,
     ):
-        if not _is_allowed(interaction):
-            await interaction.response.send_message("Not authorized.", ephemeral=True)
-            return
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
         # Get image bytes from attachment or URL
@@ -1131,9 +879,6 @@ def main():
         invisible: bool = True,
         dev: str = None,
     ):
-        if not _is_allowed(interaction):
-            await interaction.response.send_message("Not authorized.", ephemeral=True)
-            return
 
         # Dev mode: optional password field. Wrong password -> nothing else.
         if dev is not None and dev != os.getenv("DEVPASS"):
@@ -1222,10 +967,7 @@ def main():
 
     @tree.context_menu(name="Price Check Riven")
     async def price_check_riven(interaction: discord.Interaction, message: discord.Message):
-        """Right-click on a message with a riven image → OCR → valuation."""
-        if not _is_allowed(interaction):
-            await interaction.response.send_message("Not authorized.", ephemeral=True)
-            return
+        """Right-click on a message with a riven image → OCR readout."""
         await interaction.response.defer(ephemeral=True, thinking=True)
 
         # Find an image attachment in the message
@@ -1255,13 +997,11 @@ def main():
         # Run OCR
         ocr_result = process_riven_image(image_bytes)
 
-        # Build embed and view
+        # Build embed
         embed = _build_ocr_embed(ocr_result)
-        view = OCRResultsView(ocr_result, image_attachment.url)
 
         await interaction.followup.send(
             embed=embed,
-            view=view,
             ephemeral=True,
         )
 
