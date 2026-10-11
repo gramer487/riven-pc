@@ -591,7 +591,8 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
 
     if sim_ok and sim["scenarios"]:
         cv = sim["scenarios"][0]["baseline"].get("cvPct")
-        footer = "underframe.site simulation • 20 samples"
+        # 5s matches the runner's hardcoded maxTime in sim_runner.js
+        footer = "underframe.site simulation • 20 samples • 5s sim time"
         if cv is not None:
             footer += f" • ±{cv:.1f}% noise"
         embed.set_footer(text=footer)

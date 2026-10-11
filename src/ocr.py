@@ -971,12 +971,25 @@ def match_stats_to_category(raw_stats, weapon_type):
 def _disambiguate_stat(api_name, weapon_type):
     """Disambiguate generic stat names based on weapon type."""
     is_melee = (weapon_type == "melee")
+    is_gun = weapon_type in (
+        "secondary", "rifle", "shotgun", "sniper", "bow",
+        "crossbow", "launcher", "speargun",
+    )
     # "damage" (generic) -> melee_damage for melee, damage for guns
     if api_name == "damage" and is_melee:
         return "base_damage_/_melee_damage"
     # "Melee Damage" is always melee
     if api_name == "base_damage_/_melee_damage" and not is_melee:
         return "damage"
+    # Melee-only stats can't exist on guns. OCR commonly misreads plain
+    # "Critical Chance" as the slide-attack variant — map it back to the
+    # gun stat. Other melee-only stats have no gun counterpart, so they
+    # are OCR noise on a gun: unresolve them.
+    if is_gun:
+        if api_name == "critical_chance_on_slide_attack":
+            return "critical_chance"
+        if api_name in MELEE_ONLY_STATS:
+            return None
     return api_name
 
 
@@ -1508,12 +1521,17 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     # normal sign convention.
     recoil_was_reclassified = False
     recoil_displaced_negative = False
-    # Case 1: -recoil → move to positives (reduced recoil is good)
+    # Case 1: -recoil → move to positives (reduced recoil is good).
+    # Only when the sign was read as '-': the negative slot is assigned by
+    # position when OCR drops the sign (the negative is always the bottom
+    # line in-game), so a recoil with a '+' sign or no sign is the +recoil
+    # curse and must stay the negative.
     if negative is not None and negative.get("api_name") == "weapon_recoil":
-        neg_recoil = negative
-        negative = None
-        neg_recoil["_explicit_sign"] = "-"  # mark as negative value but positive effect
-        positives.append(neg_recoil)
+        if negative.get("_explicit_sign") == "-":
+            neg_recoil = negative
+            negative = None
+            neg_recoil["_explicit_sign"] = "-"  # mark as negative value but positive effect
+            positives.append(neg_recoil)
     # Case 2: +recoil in positives → move to negative (more recoil is the curse).
     # +recoil is ALWAYS the negative — a riven can only have one negative
     # stat, so +recoil and -zoom can never coexist. If OCR found both, the
