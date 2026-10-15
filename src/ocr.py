@@ -973,7 +973,7 @@ def _disambiguate_stat(api_name, weapon_type):
     is_melee = (weapon_type == "melee")
     is_gun = weapon_type in (
         "secondary", "rifle", "shotgun", "sniper", "bow",
-        "crossbow", "launcher", "speargun",
+        "crossbow", "launcher", "speargun", "robotic", "archgun",
     )
     # "damage" (generic) -> melee_damage for melee, damage for guns
     if api_name == "damage" and is_melee:
@@ -1819,7 +1819,7 @@ def _validate_riven_constraints(weapon: str, positives: list, negative: dict) ->
     is_melee = (weapon_type == "melee")
     is_gun = weapon_type in (
         "secondary", "rifle", "shotgun", "sniper", "bow",
-        "crossbow", "launcher", "speargun",
+        "crossbow", "launcher", "speargun", "robotic", "archgun",
     )
 
     # Collect all stat API names (positives + negative)

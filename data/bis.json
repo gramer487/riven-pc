@@ -1,0 +1,2378 @@
+{
+  "Acceltra": {
+    "best_in_slot": "DMG TOX/HEAT CORRO",
+    "negative": "ZOOM",
+    "replacement": "Malignant Force / Hellfire",
+    "note": ""
+  },
+  "Ack & Brunt": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Acrid": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Aegrit": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Aeolak": {
+    "best_in_slot": "CC CD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Critical Delay",
+    "note": ""
+  },
+  "Afentis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Afuris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Agendus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akarius": {
+    "best_in_slot": "DMG MS CORRO",
+    "negative": "ZOOM",
+    "replacement": "Hornet Strike",
+    "note": ""
+  },
+  "Akaten": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akbolto": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akbronco": {
+    "best_in_slot": "CD MS CORRO",
+    "negative": "ZOOM",
+    "replacement": "Hornet Strike",
+    "note": ""
+  },
+  "Akjagara": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Aklato": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Aklex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akmagnus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Aksomati": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akstiletto": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akvasto": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Akzani": {
+    "best_in_slot": "MS FR VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Lethal Torrent",
+    "note": ""
+  },
+  "Alternox": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Amanata": {
+    "best_in_slot": "ELEC RANGE CORRO/VIRAL",
+    "negative": "SLASH",
+    "replacement": "Shocking Touch",
+    "note": ""
+  },
+  "Ambassador": {
+    "best_in_slot": "CD ELEC CORRO",
+    "negative": "ZOOM",
+    "replacement": "Stormbringer",
+    "note": ""
+  },
+  "Amphis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Amprex": {
+    "best_in_slot": "CD TOX CORRO",
+    "negative": "Zoom",
+    "replacement": "Malignant Force",
+    "note": ""
+  },
+  "Angstrum": {
+    "best_in_slot": "CC CD VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Target Cracker",
+    "note": ""
+  },
+  "Anku": {
+    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "negative": "PUNC",
+    "replacement": "Voltaic Strike",
+    "note": ""
+  },
+  "Ankyros": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Arbucep": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Arca Plasmor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Arca Scisco": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Arca Titron": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Argo & Vel": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Argonak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Artax": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Arum Spinosa": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Astilla": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Athodai": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Atomos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Atterax": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Attica": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ax 52": {
+    "best_in_slot": "CD HEAT CORRO",
+    "negative": "ZOOM",
+    "replacement": "Hellfire",
+    "note": ""
+  },
+  "Ayanga": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Azima": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Azothane": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ballistica": {
+    "best_in_slot": "CC CD VIRAL",
+    "negative": "ZOOM/PUNC",
+    "replacement": "HORNET STRIKE",
+    "note": ""
+  },
+  "Basmu": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bassocyst": {
+    "best_in_slot": "MS COLD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Chilling Grasp",
+    "note": ""
+  },
+  "Batoten": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Battacor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Baza": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bo": {
+    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "negative": "IMP",
+    "replacement": "Shocking Touch",
+    "note": ""
+  },
+  "Boar": {
+    "best_in_slot": "CD MS VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Point Blank",
+    "note": ""
+  },
+  "Boltace": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bolto": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Boltor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Brakk": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bramma": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Braton": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Broken Scepter": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Broken War": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bronco": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Bubonico": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Burst Laser": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Burston": {
+    "best_in_slot": "CC CD CORRO",
+    "negative": "IMP/PUNC/SLASH/ZOOM",
+    "replacement": "Critical Delay",
+    "note": ""
+  },
+  "Buzlok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cadus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cantare": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cassowar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Castanas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Catabolyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Caustacyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cedo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ceramic Dagger": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cerata": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cernos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cestra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Chakkhurr": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cinta": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cobra & Crane": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Convectrix": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Corinth": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cortege": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Corufell": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Corvas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cronus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cryotra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cyanex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cycron": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Cyngas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Daikyu": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dakra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dark Dagger": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dark Split Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dark Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Deconstructor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dera": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Despair": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Destreza": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Deth Machine Rifle": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Detron": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Diplos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dorrclave": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dragon Nikana": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Drakgoon": {
+    "best_in_slot": "MS FR VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Shotgun Barrage",
+    "note": ""
+  },
+  "Dread": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Cestra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Cleavers": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Coda Torxica": {
+    "best_in_slot": "PT TOX VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Pistol Pestilence",
+    "note": ""
+  },
+  "Dual Decurion": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Ether": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Heat Swords": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Ichor": {
+    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "negative": "FIN/EFF",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Kamas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Keres": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Raza": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Skana": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Toxocyst": {
+    "best_in_slot": "CD MS VIRAL",
+    "negative": "ZOOM/PFS",
+    "replacement": "Target Cracker",
+    "note": ""
+  },
+  "Dual Viciss": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Dual Zoren": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Edun": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Efv 5 Jupiter": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Efv 8 Mars": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ekhein": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Embolist": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Endura": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Enkaus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Envoy": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Epitaph": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ether Daggers": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ether Reaper": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ether Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Euphona": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Evensong": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Exec": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Exergis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Falcor": {
+    "best_in_slot": "CC DMG ELEC",
+    "negative": "IMP",
+    "replacement": "Shocking Touch",
+    "note": ""
+  },
+  "Fang": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Felarx": {
+    "best_in_slot": "MS TOX VIRAL",
+    "negative": "CC",
+    "replacement": "Contagious Spread",
+    "note": ""
+  },
+  "Ferrox": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Fluctus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Flux Rifle": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Fragor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Fulmin": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Furax": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Furis": {
+    "best_in_slot": "DMG MS VIRAL",
+    "negative": "ZOOM/PUNC",
+    "replacement": "Hornet Strike",
+    "note": ""
+  },
+  "Fusilai": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Galariak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Galatine": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Galvacord": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Gammacor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Gazal Machete": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ghoulsaw": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Glaive": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Glaxion": {
+    "best_in_slot": "CD TOX VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Infected Clip",
+    "note": ""
+  },
+  "Gorgon": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Gotva": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Grakata": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Gram": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Grattler": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Grigori": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Grimoire": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Grinlok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Guandao": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Gunsen": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Halikar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Harmony": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Harpak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hate": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Heat Dagger": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Heat Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hek": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Heliocor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Helstrum": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hema": {
+    "best_in_slot": "DMG HEAT CORRO",
+    "negative": "ZOOM",
+    "replacement": "Thermite Rounds",
+    "note": ""
+  },
+  "Hespar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Higasa": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hikou": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hind": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hirudo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Hystrix": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ignis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Imperator": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Innodem": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Jat Kittag": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Jat Kusar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Javlok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Jaw Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kama": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Karak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Karyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Keratinos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kesheg": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kestrel": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Knell": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kogake": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kohm": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kohmak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Komorex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kompressa": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Korrudo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Korumm": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kraken": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kreska": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Krohkur": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kronen": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kulstar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Kunai": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lacera": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lacerten": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Laetum": {
+    "best_in_slot": "DMG MS VIRAL",
+    "negative": "CC",
+    "replacement": "Hornet Strike",
+    "note": ""
+  },
+  "Lanka": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Larkspur": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Laser Rifle": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lato": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Latron": {
+    "best_in_slot": "CC CD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Serration",
+    "note": ""
+  },
+  "Lecta": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lenz": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lesion": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Lex": {
+    "best_in_slot": "CD MS VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Target Cracker",
+    "note": ""
+  },
+  "Livia": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Machete": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Magistar": {
+    "best_in_slot": "CC DMG SLAM",
+    "negative": "IMP/FIN/SLIDE",
+    "replacement": "BLOOD RUSH",
+    "note": ""
+  },
+  "Magnus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Mandonel": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Marelok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Masseter": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Mausolon": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Mios": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Mire": {
+    "best_in_slot": "CC DMG SDMG",
+    "negative": "FIN/EFF/SLIDE",
+    "replacement": "Killing Blow",
+    "note": ""
+  },
+  "Miter": {
+    "best_in_slot": "CD HEAT CORRO",
+    "negative": "ZOOM",
+    "replacement": "Hellfire",
+    "note": ""
+  },
+  "Morgha": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Motovore": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Multron": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nagantaka": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nami Skyla": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nami Solo": {
+    "best_in_slot": "RANGE ELEC CORRO/VIRAL",
+    "negative": "SLASH",
+    "replacement": "Shocking Touch",
+    "note": ""
+  },
+  "Nataruk": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nepheri": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nikana": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ninkondi": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Nukor": {
+    "best_in_slot": "MS TOX CORRO",
+    "negative": "ZOOM",
+    "replacement": "Pistol Pestilence",
+    "note": ""
+  },
+  "Obex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ocucor": {
+    "best_in_slot": "CD MS CORRO",
+    "negative": "IMP/ZOOM/SLASH/REC/PFS",
+    "replacement": "Target Cracker",
+    "note": ""
+  },
+  "Ogris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ohma": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Okina": {
+    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "negative": "PUNC",
+    "replacement": "Shocking Touch",
+    "note": ""
+  },
+  "Onos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Opticor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Orthos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Orvius": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pandero": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pangolin Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Panthera": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Paracesis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Paracyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Paris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pathocyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pennant": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Penta": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Perigale": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Phaedra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Phage": {
+    "best_in_slot": "MS ELEC CORRO",
+    "negative": "ZOOM",
+    "replacement": "Shell Shock",
+    "note": ""
+  },
+  "Phantasma": {
+    "best_in_slot": "MS ELEC CORRO",
+    "negative": "IMP (<-95.4%)",
+    "replacement": "Shell Shock",
+    "note": ""
+  },
+  "Phenmor": {
+    "best_in_slot": "MS FR CORRO",
+    "negative": "CC",
+    "replacement": "Serration",
+    "note": ""
+  },
+  "Plasma Sword": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Plinx": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pox": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Praedos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pride": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Proboscis Cernos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Prova": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pulmonars": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pupacyst": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Purgator 1": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Pyrana": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Quanta": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Quartakk": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Quassus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Quatz": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Quellor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Rauta": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Reaper": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Reconifex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Redeemer": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Riot 848": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ripkas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Rubico": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Rumblejack": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Ruvox": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sagek": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sampotes": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sarofang": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sarpa": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Scindo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Scoliac": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Scourge": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Scyotid": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Seer": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sepulcrum": {
+    "best_in_slot": "CC MS VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Pistol Gambit",
+    "note": ""
+  },
+  "Serro": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Shaku": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Shedu": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sheev": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Shildeg": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sibear": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sicarus": {
+    "best_in_slot": "CD MS VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Target Cracker",
+    "note": ""
+  },
+  "Sigma & Octantis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Silva & Aegis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Simulor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Skana": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Skiajati": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Slaytra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Snipetron": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sobek": {
+    "best_in_slot": "MS FR SDMG",
+    "negative": "ZOOM",
+    "replacement": "Shotgun Barrage",
+    "note": ""
+  },
+  "Soma": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sonicor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Spectra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Spinnerex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Spira": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Spirex": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sporothrix": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Stahlta": {
+    "best_in_slot": "CC CD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Critical Delay",
+    "note": ""
+  },
+  "Staticor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Steflos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Stinger": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Stradavar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Stropha": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Strun": {
+    "best_in_slot": "MS FR VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Shotgun Barrage",
+    "note": ""
+  },
+  "Stubba": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Stug": {
+    "best_in_slot": "CD DMG FR",
+    "negative": "ZOOM",
+    "replacement": "Anemic Agility",
+    "note": ""
+  },
+  "Sun & Moon": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Supra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sweeper": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Syam": {
+    "best_in_slot": "CC DMG SC",
+    "negative": "PUNC",
+    "replacement": "Killing Blow",
+    "note": ""
+  },
+  "Sybaris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Sydon": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Synapse": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tak & Lug": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Talons": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tatsu": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tazicor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tekko": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tenora": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tetra": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Thalys": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Thornbak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tiberon": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tigris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tipedo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tonbo": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tonkkatt": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tonkor": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Torid": {
+    "best_in_slot": "CC CD VIRAL",
+    "negative": "ZOOM",
+    "replacement": "Serration",
+    "note": ""
+  },
+  "Trumna": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Basolk": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Grakatas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Gremlins": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Kohmak": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Krohkur": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Rogga": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Stubbas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Twin Vipers": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Tysis": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vadarya": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vastilok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vasto": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vectis": {
+    "best_in_slot": "CD HEAT WEAKPOINTDMG",
+    "negative": "MAG",
+    "replacement": "Hellfire",
+    "note": ""
+  },
+  "Veldt": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Velocitus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Velox": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Venato": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Venka": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Verdilac": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Verglas": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vericres": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vesper 77": {
+    "best_in_slot": "CD DMG WEAKPOINTCC",
+    "negative": "ZOOM",
+    "replacement": "Creeping Bullseye",
+    "note": ""
+  },
+  "Vinquibus (Melee)": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vinquibus (Primary)": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Viper": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vitrica": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Volnus": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vulcax": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vulkar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Vulklok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "War": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Wolf Sledge": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Wrath": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Xoris": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zakti": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zarr": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zenistar": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zenith": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zhuge": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zylok": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  },
+  "Zymos": {
+    "best_in_slot": "",
+    "negative": "",
+    "replacement": "",
+    "note": ""
+  }
+}

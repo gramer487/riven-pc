@@ -135,14 +135,23 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
     """Score an OCR result against the stat weights.
 
     Returns (is_trash, reasons). Any bonus with positive_weight <= 2 or
-    any curse with negative_weight >= 9 flags the riven. Stats without a
-    negative_weight cannot roll a negative variant, so the curse check
-    skips them; unmapped api_names are skipped entirely (can't judge).
-    Stats on the weapon's trash_exceptions.json entry never flag (e.g.
-    -Critical Chance on Laetum/Phenmor/Felarx thrives off non-crits).
+    any curse with negative_weight >= 9 flags the riven. A result with no
+    negative stat at all flags too — every riven has exactly one negative,
+    so a missing one means OCR dropped a line and the read is unreliable.
+    Stats without a negative_weight cannot roll a negative variant, so the
+    curse check skips them; unmapped api_names are skipped entirely (can't
+    judge). Stats on the weapon's trash_exceptions.json entry never flag
+    (e.g. -Critical Chance on Laetum/Phenmor/Felarx thrives off non-crits).
     Exceptions match by weapon family — "Sobek" covers "Kuva Sobek".
     Reasons name the stat only; show_weights (dev mode) appends the weight.
     """
+    negative = ocr_result.get("negative")
+    if negative is None and "error" not in ocr_result:
+        # Every riven has exactly one negative stat — if none was parsed,
+        # OCR missed a line and the read can't be trusted. (Error results
+        # go through the normal error path instead.)
+        return True, ["no negative stat detected"]
+
     weights = _load_weights()
     excepted_pos = _excepted_stats(weapon, "positives")
     excepted_neg = _excepted_stats(weapon, "negatives")
@@ -160,7 +169,6 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
                 reason += f" (weight {pw})"
             reasons.append(reason)
 
-    negative = ocr_result.get("negative")
     if negative:
         api_name = negative.get("api_name")
         if not (_stat_identities(api_name) & excepted_neg):
