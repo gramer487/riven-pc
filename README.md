@@ -26,7 +26,7 @@ python bot.py
 
 ## Commands
 
-All commands are gated behind `data/allowed_users.json` — unauthorized users get a silent rejection. Owner (`OWNERUID`) manages the whitelist via `/auth`.
+All commands are open to everyone. `/stats` is owner-only (`OWNERUID` from `.env`).
 
 ### `/appraise <image|url> [invisible]`
 
@@ -39,7 +39,7 @@ The main command. Paste a riven screenshot (or an image URL):
 5. A **build dropdown** (up to 25 community builds) lets you re-sim the riven against any other build for the weapon
 6. A **fire-mode dropdown** (when the weapon has more than one mode) re-sims in any mode the site exposes — Normal Attack, Slam Attack, Incarnon Form, … — so slam-based melees get their real number instead of a hardcoded exception (the stance combo follows the chosen mode)
 
-**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2, a curse with weight ≥ 9, or no negative stat at all (every riven has one — OCR missed its line) marks it trash. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict. **Weapon exceptions:** `data/trash_exceptions.json` exempts stats per weapon — e.g. −Critical Chance never flags trash on Laetum/Phenmor/Felarx/Verglas, which thrive on non-crits. Exceptions match by weapon family — a Sobek entry covers Kuva Sobek, Strun covers Strun Prime.
+**Trash gate:** before grades, the riven's stats are scored against `data/stat_weights.json` — any bonus with weight ≤ 2, a curse with weight ≥ 9, or no negative stat at all (every riven has one — OCR missed its line) marks it trash. A 2-positive (2p1n) riven is trash too, unless the roll guide's CSV entry blesses that exact combo (a `NONE` in one of the weapon's positive tiers — e.g. Ogris `MS | DMG* | NONE`). Each reason in the note names the fix from the guide's best stats: a worthless bonus suggests the best stat the riven lacks (`+Ammo Maximum <- suggested stat: TOX`), a bad curse suggests the guide's best negative, and the 2p1n line says `could be 3p1n`. Trash rivens get a single note: **worth base value**, plus the cheapest warframe.market listing for that weapon's riven from **online sellers only** (offline disregarded), a **Show Appraisal Anyway** button (runs the full grades + sim), and a button back to the trash verdict. **Weapon exceptions:** `data/trash_exceptions.json` exempts stats per weapon — e.g. −Critical Chance never flags trash on Laetum/Phenmor/Felarx/Verglas, which thrive on non-crits. Exceptions match by weapon family — a Sobek entry covers Kuva Sobek, Strun covers Strun Prime.
 
 The embed shows a field for every scenario: the default Grineer dummy, plus one per faction stat on the riven (e.g. a `Damage vs. Corpus` riven gets both). Incarnon builds are simmed in **Incarnon Form** (labeled in the field) — that's the number underframe.site displays.
 
@@ -49,17 +49,13 @@ The embed shows a field for every scenario: the default Grineer dummy, plus one 
 
 OCR + grades only — no DPS sim. Fast, same grade letters as `/appraise`.
 
-### `/auth <action: list|add|remove> [user_id]`
-
-Owner-only whitelist management for the bot's allowed users. Fails closed: missing or corrupt whitelist denies everyone.
-
 ### `/stats [invisible]`
 
-How many rivens have been submitted, how many need review, unique users.
+Owner-only usage stats: unique users and how many rivens have been appraised (in-memory — resets on restart, nothing stored).
 
 ### Context Menu: "Price Check Riven"
 
-Right-click any message containing a riven screenshot → OCR → grades embed with a **Submit Valuation** button (stored in `data/user_collected.db`).
+Right-click any message containing a riven screenshot → OCR → readout embed (nothing stored).
 
 ## How the Simulation Works
 
@@ -77,11 +73,10 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 
 ```
 ├── src/
-│   ├── bot.py                    # Discord bot — /appraise, /gradeimage, /auth, /stats, context menu
+│   ├── bot.py                    # Discord bot — /appraise, /gradeimage, /stats, context menu
 │   ├── ocr.py                    # OCR parsing: preprocess → stats/rolls/MR extraction
 │   ├── ocr_engine.py             # OCR engine init: PaddleOCR v5 → RapidOCR → EasyOCR
 │   ├── grading.py                # GradeCalculator — dispo-aware stat grades
-│   ├── collected_db.py           # SQLite DB for user OCR submissions
 │   ├── underframe.py             # underframe.site data: community builds, dispositions
 │   ├── underframe_sim.py         # DPS sim driver: asset cache, riven conversion, Node subprocess
 │   ├── overframe.py              # Ninjase-build importer (manual sweep → data/builds.db)
@@ -89,13 +84,11 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── sim_runner.js             # Node runner — site's script.js + wasm behind a DOM shim
 │   └── …                         # Legacy pricing modules (inference.py, model_formula.py, …) — on main
 ├── data/
-│   ├── allowed_users.json        # Discord user ID whitelist
 │   ├── locked_mods.json          # Mods the sweep never swaps (name = everywhere, or scoped per weapon)
 │   ├── trash_exceptions.json     # Trash-gate exemptions: weapon → stats that never flag
 │   ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
 │   ├── underframe_assets/        # script.js + dps_calculator.wasm (gitignored)
 │   ├── builds.db                 # imported Ninjase builds for uncovered weapons (committed — refresh with src/overframe.py)
-│   ├── user_collected.db         # User OCR submissions (gitignored)
 │   └── …                         # Grade/OCR reference data (dispo, weapons, stat weights, CSV)
 ├── README.md
 ├── architecture.md               # System design & data flow

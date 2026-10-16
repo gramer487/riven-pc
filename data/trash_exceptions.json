@@ -99,7 +99,7 @@
   },
   "Sobek": {
     "negatives": ["status_chance"],
-    "positives": ["damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested"]
+    "positives": ["damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested","Status_duration"]
   },
   "Sporothrix": {
     "positives": ["reload_speed"]
@@ -141,5 +141,8 @@
   },
   "Zenith": {
     "negatives": ["damage_vs_corpus", "damage_vs_grineer", "status_chance", "status_duration"]
+  },
+  "Dual Toxocyst": {
+    "positives": ["Punch_Through"]
   }
 }

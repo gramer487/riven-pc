@@ -9,11 +9,8 @@ Slash command: /appraise — grades + best mod slot via DPS simulation
 
 import os
 import io
-import json
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
-from typing import Literal
 
 import discord
 from discord import app_commands
@@ -22,7 +19,6 @@ import requests
 
 # Sibling imports
 from ocr import process_riven_image, init_ocr
-from collected_db import init_db as init_collected_db, get_global_stats
 from grading import GradeCalculator
 import underframe
 import underframe_sim
@@ -36,27 +32,8 @@ _executor = ThreadPoolExecutor(max_workers=2)
 # Separate pool for DPS simulations — don't queue them behind OCR work
 _sim_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sim")
 
-# ── /auth allow-list (owner-managed) ──────────────────────────────────────────
-
-_ALLOWED_USERS_PATH = Path(__file__).parent.parent / "data" / "allowed_users.json"
-
-def _load_allowed_users() -> set:
-    """Load allowed user IDs from JSON. Returns empty set if file missing/corrupt."""
-    try:
-        with open(_ALLOWED_USERS_PATH, "r") as f:
-            data = json.load(f)
-            return set(data.get("user_ids", []))
-    except Exception:
-        return set()
-
-def _save_allowed_users(user_ids: set) -> None:
-    """Persist the allowed user ID set to allowed_users.json."""
-    data = {"user_ids": sorted(user_ids)}
-    with open(_ALLOWED_USERS_PATH, "w") as f:
-        json.dump(data, f, indent=2)
-
 def _is_owner(interaction: discord.Interaction) -> bool:
-    """Owner check — the OWNERUID from .env can always manage /auth."""
+    """Owner check — compares against OWNERUID from .env (fails closed). Used by /stats."""
     owner_id = os.getenv("OWNERUID")
     return bool(owner_id) and str(interaction.user.id) == owner_id.strip()
 
@@ -708,8 +685,9 @@ def main():
     bot = discord.Client(intents=intents)
     tree = app_commands.CommandTree(bot)
 
-    # Init databases
-    init_collected_db()
+    # In-memory usage stats — counts live here only; user IDs never persist
+    stats_users: set = set()
+    stats_appraised = 0
 
     # Pre-download OCR model in background
     print("Pre-loading OCR model...")
@@ -725,7 +703,7 @@ def main():
 
     # ── Slash command: /stats ──────────────────────────────────────────────
 
-    @tree.command(name="stats", description="How many rivens have been price checked (owner only)")
+    @tree.command(name="stats", description="Unique users and rivens appraised (owner only)")
     @app_commands.describe(invisible="Only you can see the result (default: Yes)")
     async def stats_command(interaction: discord.Interaction, invisible: bool = True):
         if not _is_owner(interaction):
@@ -735,81 +713,15 @@ def main():
             return
         await interaction.response.defer(ephemeral=invisible)
 
-        stats = get_global_stats()
-
         embed = discord.Embed(
-            title="Riven Price Checker Stats",
+            title="Riven Appraisal Stats",
             color=0xFF3366,
         )
 
-        embed.add_field(name="Total Rivens Submitted", value=str(stats["total"]), inline=True)
-        embed.add_field(name="Needs Review", value=str(stats["needs_review"]), inline=True)
-        embed.add_field(name="Unique Users", value=str(stats["unique_users"]), inline=True)
+        embed.add_field(name="Unique Users", value=str(len(stats_users)), inline=True)
+        embed.add_field(name="Rivens Appraised", value=str(stats_appraised), inline=True)
 
         await interaction.followup.send(embed=embed, ephemeral=invisible)
-
-    # ── Slash command: /auth ───────────────────────────────────────────────
-
-    @tree.command(name="auth", description="Manage authorized users (owner only)")
-    @app_commands.describe(
-        action="list / add / remove",
-        user_id="Discord user ID to add or remove",
-    )
-    async def auth_command(
-        interaction: discord.Interaction,
-        action: Literal["list", "add", "remove"],
-        user_id: str = None,
-    ):
-        if not _is_owner(interaction):
-            await interaction.response.send_message(
-                "You are not authorized to use this command.", ephemeral=True
-            )
-            return
-
-        if action == "list":
-            allowed = sorted(_load_allowed_users())
-            if not allowed:
-                await interaction.response.send_message(
-                    "No authorized users.", ephemeral=True
-                )
-                return
-            lines = "\n".join(allowed)
-            await interaction.response.send_message(
-                f"**Authorized users:**\n```{lines}```", ephemeral=True
-            )
-            return
-
-        if not user_id or not user_id.strip().isdigit():
-            await interaction.response.send_message(
-                "You must provide a valid numeric user ID.", ephemeral=True
-            )
-            return
-
-        uid = user_id.strip()
-        allowed = _load_allowed_users()
-
-        if action == "add":
-            if uid in allowed:
-                await interaction.response.send_message(
-                    f"<@{uid}> ({uid}) is already authorized.", ephemeral=True
-                )
-                return
-            allowed.add(uid)
-            _save_allowed_users(allowed)
-            await interaction.response.send_message(
-                f"Added <@{uid}> ({uid}) to authorized users.", ephemeral=True
-            )
-        else:
-            if uid not in allowed:
-                await interaction.response.send_message(
-                    f"{uid} is not in the authorized list.", ephemeral=True
-                )
-                return
-            allowed.discard(uid)
-            _save_allowed_users(allowed)
-            await interaction.response.send_message(
-                f"Removed {uid} from authorized users.", ephemeral=True
-            )
 
     # ── Slash command: /gradeimage ─────────────────────────────────────────
 
@@ -880,6 +792,7 @@ def main():
         invisible: bool = True,
         dev: str = None,
     ):
+        nonlocal stats_appraised
 
         # Dev mode: optional password field. Wrong password -> nothing else.
         if dev is not None and dev != os.getenv("DEVPASS"):
@@ -923,6 +836,10 @@ def main():
         except Exception as e:
             await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
             return
+
+        # Every OCR'd riven counts as appraised (in-memory only, never persisted)
+        stats_users.add(str(interaction.user.id))
+        stats_appraised += 1
 
         weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
 

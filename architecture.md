@@ -23,8 +23,7 @@ System design and data flow for the Riven Appraisal Bot.
               │              │             │
      ┌────────▼──────────────▼─────────────▼─────────┐
      │                bot.py                         │
-     │  /appraise · /gradeimage · /auth · /stats     │
-     │  whitelist gate (allowed_users.json)          │
+     │  /appraise · /gradeimage · /stats             │
      └──┬────────────────────────────┬───────────────┘
         │ grades embed (immediately) │ sim embed (edit_original_response)
         │                            │
@@ -49,7 +48,6 @@ System design and data flow for the Riven Appraisal Bot.
         │              └───────────────────────────┘
         │
         ▼
-  collected_db.py → data/user_collected.db
 ```
 
 ## Component Map
@@ -58,11 +56,10 @@ System design and data flow for the Riven Appraisal Bot.
 
 | Module | Role | Dependencies |
 |---|---|---|
-| `bot.py` | Discord bot: command definitions, whitelist gate, executors, embeds, build dropdown | discord.py, ocr, grading, underframe, underframe_sim, collected_db |
+| `bot.py` | Discord bot: command definitions, owner gate, executors, embeds, build dropdown | discord.py, ocr, grading, underframe, underframe_sim |
 | `ocr.py` | Screenshot OCR parsing: preprocess → engine → stats/rolls/MR extraction | PIL, cv2, numpy, ocr_engine |
 | `ocr_engine.py` | Unified OCR engine init — PaddleOCR v5 → RapidOCR → EasyOCR fallback, normalized output | PIL, rapidocr/easyocr |
 | `grading.py` | Stat value → grade letter (dispo-aware, rank-normalized) | stdlib + data files |
-| `collected_db.py` | Store user OCR submissions + valuations (SQLite) | stdlib |
 | `underframe.py` | underframe.site `/api/data` bundle cache; community build lookup (trusted + riven-family, `data/builds.db` Ninjase fallback) | `requests` |
 | `underframe_sim.py` | DPS sim driver: asset cache (script.js/wasm), riven → site-fraction conversion, Node subprocess, single `appraise()` entry point | `requests`, Node (subprocess) |
 | `sim_runner.js` | Node runner — executes the site's own stat pipeline + wasm combat sim headlessly | Node ≥ 18 |
@@ -78,11 +75,6 @@ System design and data flow for the Riven Appraisal Bot.
 ```
 User: /appraise <attachment> [url]
                     │
-    ┌───────────────▼─────────────────────┐
-    │  bot.py: _is_allowed() gate         │
-    │  fail closed — no whitelist entry → │
-    │  silent "Not authorized."           │
-    └───────────────┬─────────────────────┘
                     │ defer(ephemeral, thinking)
     ┌───────────────▼─────────────────────┐
     │  attachment bytes / image URL       │
@@ -178,7 +170,7 @@ Same OCR gate and pipeline as `/appraise`, but stops after the grades embed — 
 
 ### Context menu ("Price Check Riven") flow
 
-Right-click image → OCR (same executor) → grades embed + **Submit Valuation** modal → `collected_db.insert_submission()` → `data/user_collected.db`.
+Right-click image → OCR (same executor) → OCR readout embed (`_build_ocr_embed`).
 
 ## Key Design Decisions
 
@@ -220,15 +212,11 @@ The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` �
 
 `Damage vs. Corpus` contributes zero vs the Grineer dummy. Faction rivens run the default Grineer scenario plus one per distinct faction stat, each on the site's own preset scaled to SP level 145 — the verdict field names the scenario.
 
-### 10. Whitelist fails closed
+### 10. Trash gate before grades
 
-Every command and context menu checks `data/allowed_users.json` (`user_ids` array). Missing or corrupt file → empty set → deny. `/auth` is owner-only (`OWNERUID` from .env). Unauthorized users get a silent ephemeral "Not authorized." — no crash, no log spam.
+Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2`, a curse with `negative_weight >= 9`, or a parse with no negative stat at all (every riven has exactly one — a missing one means OCR dropped a line) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). A 2-positive (2p1n) riven is trash unless the roll guide (`data/Rolls & Resources - Rolls(1).csv`) blesses the exact combo — a `NONE` in one of the weapon's positive tiers (e.g. `CC | CD | NONE`) — matched by weapon family, like the exceptions file. Each reason line names the fix, in the guide's own abbreviations: a worthless bonus points at the guide's first best stat the riven lacks (`+Ammo Maximum <- suggested stat: TOX`), a bad curse at the guide's best negative (`<- suggested negative: Z`), and the 2p1n line at `could be 3p1n`. One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict. `data/trash_exceptions.json` exempts stats per weapon — the OCR'd weapon's `positives`/`negatives` lists shield only those stats (Laetum/Phenmor/Felarx/Verglas −Critical Chance, which thrive on non-crits); weapon matching is case/space/underscore/hyphen-insensitive and by family (a "Sobek" entry covers "Kuva Sobek" — the sheet's recommendations span the whole variant family), stat keys accept any spelling.
 
-### 11. Trash gate before grades
-
-Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight <= 2`, a curse with `negative_weight >= 9`, or a parse with no negative stat at all (every riven has exactly one — a missing one means OCR dropped a line) flags the riven trash: the bot replies with a "worth base value" note plus the cheapest **online** warframe.market listing for that weapon's riven (offline sellers are usually the cheapest, so the status filter is load-bearing; stats without a `negative_weight` can't roll negative and skip the curse check). One button runs the full appraisal anyway; the revealed embed carries a button back to the verdict. `data/trash_exceptions.json` exempts stats per weapon — the OCR'd weapon's `positives`/`negatives` lists shield only those stats (Laetum/Phenmor/Felarx/Verglas −Critical Chance, which thrive on non-crits); weapon matching is case/space/underscore/hyphen-insensitive and by family (a "Sobek" entry covers "Kuva Sobek" — the sheet's recommendations span the whole variant family), stat keys accept any spelling.
-
-### 12. Dev mode gate
+### 11. Dev mode gate
 
 `/appraise` takes an optional `dev` password compared against `DEVPASS` in `.env` — wrong password gets "Permission denied." and nothing else runs. Non-dev output is user-clean: trash reasons name the triggering stat only (no weights), and the embed's warnings field is dropped entirely (sim warnings + OCR-confidence note). Dev mode restores both. The dev flag threads through `TrashNoteView` / `BackToTrashButton` / `BuildSelectView`, so reveal, dropdown re-sims, and back-to-verdict all honor the same mode.
 
@@ -236,13 +224,11 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 
 | File | Role | Freshness |
 |---|---|---|
-| `data/allowed_users.json` | Discord user ID whitelist (fail closed) | Manual (`/auth`) |
 | `data/locked_mods.json` | Mods never offered as riven swap targets — bare name = all weapons, `{"mod", "weapons"}` = only those weapons | Manual |
 | `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum); matched by weapon family | Manual |
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp; also the importer's `of_catalogs.json` (overframe item/mod catalogue cache, 7d TTL) | 1h version re-check, stale-assets fallback (gitignored) |
 | `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Committed — no TTL, refreshed by the manual sweep `python src/overframe.py --import` |
-| `data/user_collected.db` | User OCR submissions + valuations | Append-only at runtime (gitignored) |
 | `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
@@ -264,8 +250,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
 | `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
-| `/auth <list\|add\|remove> [user_id]` | Slash | Owner-only whitelist management |
-| `/stats [invisible]` | Slash | Submission stats (total, needs review, unique users) |
-| `Price Check Riven` | Context menu | Right-click riven screenshot → OCR → grades + valuation modal |
+| `/stats [invisible]` | Slash | Owner-only in-memory usage stats — unique users + rivens appraised (resets on restart) |
+| `Price Check Riven` | Context menu | Right-click riven screenshot → OCR readout embed |
 
-All commands default `invisible=True` (ephemeral). All are gated behind `data/allowed_users.json`; unauthorized users receive a silent rejection.
+All commands default `invisible=True` (ephemeral). All commands are open to everyone; `/stats` is owner-only (`OWNERUID` from `.env`).

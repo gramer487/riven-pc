@@ -241,13 +241,13 @@
     "harmless": false
   },
   "heavy_attack_damage": {
-    "positive_weight": 6,
+    "positive_weight": 3,
     "negative_weight": 9,
     "note": "NEW - fill weights.",
     "harmless": false
   },
   "heavy_attack_windup_speed": {
-    "positive_weight": 2,
+    "positive_weight": 3,
     "negative_weight": 8,
     "note": "NEW - fill weights.",
     "harmless": false

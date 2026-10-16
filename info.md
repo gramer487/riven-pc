@@ -8,7 +8,7 @@
 
 A Discord bot that **grades Warframe riven mods from screenshots** and — for `/appraise` — **finds the best mod slot to swap the riven into, via DPS simulation**. The simulation runs **underframe.site's own JavaScript stat pipeline and WebAssembly combat engine** headlessly in a Node subprocess, so verdicts match the numbers the community sees on underframe.site.
 
-**One interface:** a Discord bot — `/appraise`, `/gradeimage`, `/auth`, `/stats`, plus a right-click context menu for OCR.
+**One interface:** a Discord bot — `/appraise`, `/gradeimage`, `/stats`, plus a right-click context menu for OCR.
 
 **History:** the project used to be an ML riven **price checker** (XGBoost, 1,544 trees, trained on ~76K listings). Riven pricing collapsed after the 2026-09-24 market crash (Iceblade update), and the bot pivoted to appraisal. The pricing modules still exist in `src/` (and fully on the `main` branch) but are **not wired into the bot** on this branch. See [logic.md](logic.md) for the retired algorithm.
 
@@ -40,7 +40,6 @@ riven pc/
 │   ├── ocr.py                    # OCR parsing: preprocess → stats/rolls/MR extraction
 │   ├── ocr_engine.py             # OCR engine init: PaddleOCR v5 → RapidOCR → EasyOCR
 │   ├── grading.py                # GradeCalculator — dispo-aware stat grades
-│   ├── collected_db.py           # SQLite schema + queries for user OCR submissions
 │   ├── underframe.py             # underframe.site /api/data cache + community build lookup (+ builds.db fallback)
 │   ├── overframe.py              # Ninjase-build importer (manual sweep → data/builds.db)
 │   ├── underframe_sim.py         # DPS sim driver: assets, riven conversion, Node subprocess
@@ -53,11 +52,9 @@ riven pc/
 │       prepare_training_data.py, build_market_stats.py, dispo_fetcher.py
 │
 └── data/                         # ALL data files
-    ├── allowed_users.json        # Discord user ID whitelist (fail closed)
     ├── locked_mods.json          # Mods never offered as riven swaps: bare name = all weapons, {"mod","weapons"} = scoped
     ├── underframe_data.json      # underframe.site /api/data bundle (24h TTL, gitignored)
     ├── underframe_assets/        # script.js, dps_calculator.js/wasm, version stamp (gitignored)
-    ├── user_collected.db         # User OCR submissions (gitignored)
     ├── dispo.json                # Weapon disposition values
     ├── weapons.json              # Weapon catalogue: URL name, display name, type, incarnon flag
     ├── stat_aliases.json         # Stat abbreviation → API name
@@ -74,16 +71,15 @@ riven pc/
 
 #### `bot.py` — Discord Bot
 - **Size**: ~1,100 lines
-- **Dependencies**: discord.py, requests, ocr, ocr_engine (via ocr), grading, collected_db, underframe, underframe_sim, trash_detector
+- **Dependencies**: discord.py, requests, ocr, ocr_engine (via ocr), grading, underframe, underframe_sim, trash_detector
 - **Entry point**: Run with `python bot.py` from `src/`
 - **Executors**: two thread pools — `_executor` (OCR, max_workers=2) and `_sim_executor` (DPS sims, max_workers=2, `thread_name_prefix="sim"`). The sim pool is separate so a slow sweep never queues behind OCR.
-- **Authorization** (`_is_allowed`): reads `data/allowed_users.json` on every command; missing/corrupt file → empty set → **deny**. Unauthorized users get a silent ephemeral "Not authorized." `/auth` is owner-only (`_is_owner` compares `interaction.user.id` to `OWNERUID` from .env; empty OWNERUID denies everyone).
+- **Authorization**: all commands are open to everyone. `/stats` is owner-only (`_is_owner` compares `interaction.user.id` to `OWNERUID` from .env; empty OWNERUID denies everyone). No user IDs are written to disk anywhere.
 - **Commands**:
-  - `/appraise <image|url> [invisible] [dev]` — **dev mode (2026-10-01):** optional password field compared to `DEVPASS` (.env); wrong/missing password → silent ephemeral "Permission denied." and nothing else runs. **Non-dev (default):** trash reasons name the stat only (no weights), and the embed shows no sim warnings. **Dev:** trash reasons carry weights + sim warnings shown (as before). Otherwise — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view. Dev state threads through `TrashNoteView`/`BackToTrashButton`/`BuildSelectView` so reveal/dropdown/back all honor it. **Fire Mode dropdown (2026-10-01):** when the sim reports ≥2 `fire_modes`, the view also gets a Fire Mode select (default = the mode actually simmed); picking one re-runs the sim for the current build with `fire_mode` set — no per-weapon hardcoded exceptions (slam melees like Magistar just get picked from the dropdown). Build changes re-sim with the selected fire mode; the view works with the fire select alone (1 build, ≥2 modes).
+  - `/appraise <image|url> [invisible] [dev]` — **dev mode (2026-10-01):** optional password field compared to `DEVPASS` (.env); wrong/missing password → silent ephemeral "Permission denied." and nothing else runs. **Non-dev (default):** trash reasons name the stat plus a fix suggestion (no weights), and the embed shows no sim warnings. **Dev:** trash reasons carry weights + sim warnings shown (as before). Otherwise — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights, no negative stat, or 2 positives only (2p1n) unless the roll-guide CSV blesses the combo — reasons suggest fixes from the CSV's best stats (`+Ammo Maximum <- suggested stat: TOX`, `-Status Chance <- suggested negative: Z`, 2p1n → 3p1n) → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view. Dev state threads through `TrashNoteView`/`BackToTrashButton`/`BuildSelectView` so reveal/dropdown/back all honor it. **Fire Mode dropdown (2026-10-01):** when the sim reports ≥2 `fire_modes`, the view also gets a Fire Mode select (default = the mode actually simmed); picking one re-runs the sim for the current build with `fire_mode` set — no per-weapon hardcoded exceptions (slam melees like Magistar just get picked from the dropdown). Build changes re-sim with the selected fire mode; the view works with the fire select alone (1 build, ≥2 modes).
   - `/gradeimage <image|url> [invisible]` — OCR → grades embed only.
-  - `/auth <list|add|remove> [user_id]` — owner-only whitelist management.
-  - `/stats [invisible]` — submission stats from `collected_db`.
-- **Context menu**: "Price Check Riven" — right-click image → OCR → `_build_ocr_embed` + `OCRResultsView` (Submit Valuation modal → `insert_submission`).
+  - `/stats [invisible]` — owner-only, in-memory usage stats: unique users + rivens appraised (2026-10-16 — resets on restart, nothing persisted).
+- **Context menu**: "Price Check Riven" — right-click image → OCR → `_build_ocr_embed` readout.
 - **Embeds**: `_build_grade_embed` (grades only), `_build_appraise_embed` (title = build name, hyperlinked to its underframe.site page when the sim returns a `build_url`, description = weapon • MR • rank • rolls, "Grades" field, per-scenario "Best slot (conditionals)" / "Best slot (no conditionals)" fields via `_best_slot_value` — the fire-mode name is appended when the sim reports one). Family builds add "• family build: Kuva Sobek".
 - **Grade computation** (`_compute_grade_letters`): rank = `mod_rank` or 8, **never `mr`** (mr is the MR requirement, not the riven rank).
 
@@ -109,11 +105,6 @@ riven pc/
   ```
 - **Grade letters**: S (≥9.5%), A+ (7.5-9.5%), A (5.5-7.5%), A- (3.5-5.5%), B+ (1.5-3.5%), B (−1.5 to 1.5%), B- (−3.5 to −1.5%), C+ (−5.5 to −3.5%), C (−7.5 to −5.5%), C- (−9.5 to −7.5%), F (< −9.5%)
 - **Used by**: the grades embed in `/appraise` and `/gradeimage`, and the legacy pricing feature pipeline (main branch)
-
-#### `collected_db.py` — User Submission Database
-- **Database**: `data/user_collected.db` (SQLite, auto-created, gitignored)
-- **Tables**: `submissions` (weapon, stats JSON, rolls, mr, user_valuation, image_url, ocr_confidence, needs_review, created_at) and `price_checks` (legacy pricing log — no longer written on this branch)
-- **Key functions**: `init_db`, `insert_submission`, `get_submissions`, `get_user_stats`, `get_global_stats` (feeds `/stats`)
 
 #### `underframe.py` — underframe.site Data
 - **Fetches**: `https://www.underframe.site/api/data` (weapons, mods, dispositions, trusted builds, riven stat tables) → `data/underframe_data.json`, 24h TTL, `force_refresh` on sim-asset version change
@@ -182,7 +173,7 @@ Attachment/URL → OCR → grades embed. Done.
 
 ### Context menu
 ```
-Right-click image → OCR → grades embed + Submit Valuation modal → insert_submission()
+Right-click image → OCR → OCR readout embed
 ```
 
 ---
@@ -197,7 +188,7 @@ Right-click image → OCR → grades embed + Submit Valuation modal → insert_s
 - **External buffs synced** — External Serration / Nourish / primed statuses are read from AppState by the site; the runner mirrors the site's build-load sync.
 - **Community builds only** — no generated builds; no build → sim skipped with a clear message.
 - **Faction scenarios** — faction stats are zero vs other factions; per-faction scenarios on the site's own presets.
-- **Whitelist fails closed** — corrupt/missing `allowed_users.json` denies everyone; owner-only `/auth`.
+- **No user data stored** — usage stats are in-memory only (reset on restart); no user IDs are written to disk anywhere.
 
 ---
 
@@ -254,11 +245,11 @@ cd src
 python bot.py
 ```
 
-**Requirements**: `.env` at project root with `DISCORD_TOKEN=…`, `OWNERUID=…` (owner manages `/auth`), and `DEVPASS=…` (/appraise dev mode; missing DEVPASS → dev field always denied).
+**Requirements**: `.env` at project root with `DISCORD_TOKEN=…`, `OWNERUID=…` (owner-only `/stats`), and `DEVPASS=…` (/appraise dev mode; missing DEVPASS → dev field always denied).
 
 **What happens on startup**:
 1. OCR model pre-loaded (`init_ocr()` — non-fatal on failure)
-2. Databases initialized (`collected_db`)
+2. In-memory usage stats initialized (no databases)
 3. Slash commands + context menu synced to Discord
 4. Prints "Logged in as {bot.user}"
 
@@ -298,8 +289,11 @@ python bot.py
 **"The OCR keeps misreading stat Y"**
 → Add a variant to the alias tables in ocr.py, or a post-processing rule. Check which engine (PaddleOCR/RapidOCR/EasyOCR) produced the misread.
 
+**"A 2p1n riven is flagged trash but the guide allows it"**
+→ The CSV (`data/Rolls & Resources - Rolls(1).csv`) is read at runtime: put `NONE` in one of the weapon's three positive columns of a roll row (e.g. `CC | CD | NONE`) — the bot then blesses 2p1n rivens with the row's other two stats, matched by weapon family. Restart the bot after editing.
+
 **"A command isn't showing up"**
-→ Commands sync on `on_ready`. Check the user is in `data/allowed_users.json` — the gate fails closed with a silent rejection.
+→ Commands sync on `on_ready` — after a restart they can take a few seconds to appear. All commands are open to everyone.
 
 **"The sim is slow"**
 → Node boot ~90ms, static app-state cache ~130ms, baseline 20 samples ~450ms, ~360-400ms per variant — a full sweep is ~2-4s. Cold-cache first run pays a one-time ~6MB asset download. OCR (1-4s) usually dominates end-to-end.

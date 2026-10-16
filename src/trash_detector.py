@@ -8,6 +8,7 @@ Trash rivens are worth base value — the cheapest ONLINE warframe.market
 listing for that weapon's riven.
 """
 
+import csv
 import json
 from pathlib import Path
 from urllib.parse import unquote
@@ -18,6 +19,7 @@ DATA_DIR = Path(__file__).parent.parent / "data"
 WEIGHTS_PATH = DATA_DIR / "stat_weights.json"
 WEAPONS_PATH = DATA_DIR / "weapons.json"
 EXCEPTIONS_PATH = DATA_DIR / "trash_exceptions.json"
+ROLLS_CSV_PATH = DATA_DIR / "Rolls & Resources - Rolls(1).csv"
 WFM_AUCTIONS_URL = "https://api.warframe.market/v1/auctions/search"
 WFM_TIMEOUT = 8
 
@@ -35,6 +37,36 @@ _WEIGHT_KEY_ALIASES = {
 _weights_cache: dict | None = None
 _url_names_cache: dict | None = None
 _exceptions_cache: dict | None = None
+_roll_guide_cache: dict | None = None
+
+# Community roll-guide abbreviations → OCR api_names. "any" is the guide's
+# wildcard. "DMG" covers both gun and melee damage (OCR disambiguates).
+_CSV_ABBREV = {
+    "ms": ("multishot",),
+    "fr": ("fire_rate_/_attack_speed",),
+    "as": ("fire_rate_/_attack_speed",),
+    "dmg": ("damage", "base_damage_/_melee_damage"),
+    "cc": ("critical_chance",),
+    "cd": ("critical_damage",),
+    "sc": ("status_chance",),
+    "tox": ("toxin_damage",),
+    "heat": ("heat_damage",),
+    "cold": ("cold_damage",),
+    "elec": ("electric_damage",),
+    "ic": ("initial_combo",),
+    "ccc": ("chance_to_gain_extra_combo_count",),
+    "mc": ("magazine_capacity",),
+    "ammo": ("ammo_maximum",),
+    "pt": ("punch_through",),
+    "rls": ("reload_speed",),
+    "rec": ("weapon_recoil",),
+    "rng": ("range",),
+    "wup": ("heavy_attack_windup_speed",),
+    "dtg": ("damage_vs_grineer",),
+    "dtc": ("damage_vs_corpus",),
+    "dti": ("damage_vs_infested",),
+    "any": ("any",),
+}
 
 
 def _load_weights() -> dict:
@@ -115,6 +147,148 @@ def _family_name(name) -> str:
     return norm
 
 
+def _norm_csv_stat(stat: str) -> str:
+    """'DMG*' -> 'dmg', 'ELEC(infl)' -> 'elec'."""
+    return stat.strip().lower().strip("*").split("(")[0].strip()
+
+
+def _csv_pos_tiers(row: list[str]) -> list[list[str]]:
+    """Best/Second/Third positive tiers of one roll-guide row.
+
+    The three positive columns map one-to-one to the tiers; a '>' inside
+    a column pushes the rest of that column into the next tier (Sobek's
+    "NONE > MS": Second = NONE, Third = MS). Stats past the third tier
+    (the negative region) are dropped.
+    """
+    tiers: list[list[str]] = [[], [], []]
+    for k, cell in enumerate(row[1:4]):
+        for j, part in enumerate(cell.split(">")):
+            slot = k + j
+            if slot >= 3:
+                break
+            for stat in part.split("/"):
+                stat = _norm_csv_stat(stat)
+                if stat and stat not in tiers[slot]:
+                    tiers[slot].append(stat)
+    return tiers
+
+
+def _csv_2p_combos(pos_tiers: list[list[str]]) -> list[tuple[frozenset, frozenset]]:
+    """2-stat combos of a row's non-NONE positive tiers.
+
+    A NONE in a positive tier means the guide blesses a 2p1n roll of the
+    other two tiers (e.g. "CC | CD | NONE" -> {CC, CD}). Returns the
+    combos as (api_names_a, api_names_b) pairs; empty for rows without
+    NONE or with unmappable stats.
+    """
+    real = [t for t in pos_tiers if "none" not in t]
+    if len(real) < 2:
+        return []
+    combos = []
+    for a in real[0]:
+        for b in real[1]:
+            if a == b:
+                continue
+            apis_a = _CSV_ABBREV.get(a)
+            apis_b = _CSV_ABBREV.get(b)
+            if not apis_a or not apis_b:
+                continue  # unmappable abbrev — don't bless blindly
+            combos.append((frozenset(apis_a), frozenset(apis_b)))
+    return combos
+
+
+def _csv_neg_first(row: list[str]) -> list[str]:
+    """Best curses of a roll row — stats before the first '>' in the
+    negative column. 'any'/'none' are dropped (no suggestion there)."""
+    cell = row[6].strip() if len(row) > 6 else ""
+    stats = []
+    for stat in cell.split(">")[0].split("/"):
+        stat = _norm_csv_stat(stat)
+        if stat and stat not in ("any", "none") and stat not in stats:
+            stats.append(stat)
+    return stats
+
+
+def _load_roll_guide() -> dict:
+    """{weapon family: roll-guide data}, cached.
+
+    Per family: "positives" — every positive-tier stat across the guide's
+    rows for the weapon, in row/tier order (NONE and 'any' dropped);
+    "negative" — the best curses, the first negative tier of each row in
+    order; "combos" — 2p1n combos the guide blesses (NONE rows, see
+    _csv_2p_combos). Weapons match by family (a "Sobek" row covers
+    "Kuva Sobek"), same as trash_exceptions.json.
+    """
+    global _roll_guide_cache
+    if _roll_guide_cache is None:
+        _roll_guide_cache = {}
+        try:
+            with open(ROLLS_CSV_PATH, "r", encoding="utf-8") as f:
+                rows = list(csv.reader(f))
+        except (OSError, ValueError):
+            return _roll_guide_cache
+        weapon = None
+        for row in rows:
+            if not row or all(not c.strip() for c in row):
+                continue
+            first = row[0].strip()
+            if first.startswith("["):
+                weapon = _family_name(first.strip("[]"))
+                continue
+            if not weapon:
+                continue
+            entry = _roll_guide_cache.setdefault(
+                weapon, {"positives": [], "negative": [], "combos": []}
+            )
+            tiers = _csv_pos_tiers(row)
+            for stat in (s for t in tiers for s in t):
+                if stat not in ("none", "any") and stat not in entry["positives"]:
+                    entry["positives"].append(stat)
+            for stat in _csv_neg_first(row):
+                if stat not in entry["negative"]:
+                    entry["negative"].append(stat)
+            if any("none" in t for t in tiers):
+                for combo in _csv_2p_combos(tiers):
+                    if combo not in entry["combos"]:
+                        entry["combos"].append(combo)
+    return _roll_guide_cache
+
+
+def _allows_2p1n(weapon, positives: list[dict]) -> bool:
+    """True when the roll guide blesses this exact 2-positive combo."""
+    if not weapon:
+        return False
+    riven = {p.get("api_name") for p in positives}
+    if None in riven:
+        return False  # an unresolved stat can't be verified
+    combos = _load_roll_guide().get(_family_name(weapon), {}).get("combos", [])
+    for stat_a, stat_b in combos:
+        if (stat_a == frozenset({"any"}) or stat_a & riven) and (
+            stat_b == frozenset({"any"}) or stat_b & riven
+        ):
+            return True
+    return False
+
+
+def _suggest_positive(weapon, riven_names: set) -> str | None:
+    """The guide's first best stat (CSV order) the riven lacks, as the
+    guide's own abbreviation ("TOX"). None when nothing to suggest."""
+    guide = _load_roll_guide().get(_family_name(weapon), {})
+    for abbrev in guide.get("positives", []):
+        apis = _CSV_ABBREV.get(abbrev)
+        if not apis:
+            continue  # unmappable abbrev — can't compare, don't suggest
+        if not (set(apis) & riven_names):
+            return abbrev.upper()
+    return None
+
+
+def _suggest_negative(weapon) -> str | None:
+    """The guide's best curse for the weapon, its own abbreviation ("Z")."""
+    neg = _load_roll_guide().get(_family_name(weapon), {}).get("negative") or []
+    return neg[0].upper() if neg else None
+
+
 def _excepted_stats(weapon, side: str) -> set[str]:
     """Stat identities excepted for the weapon on its 'positives'/'negatives' list."""
     if not weapon:
@@ -138,12 +312,18 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
     any curse with negative_weight >= 9 flags the riven. A result with no
     negative stat at all flags too — every riven has exactly one negative,
     so a missing one means OCR dropped a line and the read is unreliable.
-    Stats without a negative_weight cannot roll a negative variant, so the
-    curse check skips them; unmapped api_names are skipped entirely (can't
-    judge). Stats on the weapon's trash_exceptions.json entry never flag
-    (e.g. -Critical Chance on Laetum/Phenmor/Felarx thrives off non-crits).
-    Exceptions match by weapon family — "Sobek" covers "Kuva Sobek".
-    Reasons name the stat only; show_weights (dev mode) appends the weight.
+    A 2-positive (2p1n) riven flags unless the community roll guide blesses
+    the exact combo (a NONE in one of the weapon's positive tiers, e.g.
+    "CC | CD | NONE"). Stats without a negative_weight cannot roll a
+    negative variant, so the curse check skips them; unmapped api_names are
+    skipped entirely (can't judge). Stats on the weapon's
+    trash_exceptions.json entry never flag (e.g. -Critical Chance on
+    Laetum/Phenmor/Felarx thrives off non-crits). Exceptions match by
+    weapon family — "Sobek" covers "Kuva Sobek".
+    Reasons name the triggering stat and suggest the fix from the roll
+    guide's best stats ("+Zoom <- suggested stat: MS", "−Status Chance <-
+    suggested negative: Z", "2 positives only (2p1n) <- could be 3p1n");
+    show_weights (dev mode) appends the weight.
     """
     negative = ocr_result.get("negative")
     if negative is None and "error" not in ocr_result:
@@ -157,7 +337,15 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
     excepted_neg = _excepted_stats(weapon, "negatives")
     reasons: list[str] = []
 
-    for entry in ocr_result.get("positives") or []:
+    positives = ocr_result.get("positives") or []
+    if len(positives) == 2 and not _allows_2p1n(weapon, positives):
+        # 2 positives + 1 negative is trash unless the roll guide blesses
+        # the exact combo (see _load_roll_guide).
+        reasons.append("2 positives only (2p1n) <- could be 3p1n")
+
+    riven_names = {e.get("api_name") for e in positives}
+
+    for entry in positives:
         api_name = entry.get("api_name")
         if _stat_identities(api_name) & excepted_pos:
             continue  # weapon exception shields this bonus
@@ -167,6 +355,9 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
             reason = f"+{_label(api_name)}"
             if show_weights:
                 reason += f" (weight {pw})"
+            sugg = _suggest_positive(weapon, riven_names)
+            if sugg:
+                reason += f" <- suggested stat: {sugg}"
             reasons.append(reason)
 
     if negative:
@@ -178,6 +369,9 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
                 reason = f"−{_label(api_name)}"
                 if show_weights:
                     reason += f" (weight {nw})"
+                sugg = _suggest_negative(weapon)
+                if sugg:
+                    reason += f" <- suggested negative: {sugg}"
                 reasons.append(reason)
 
     return bool(reasons), reasons

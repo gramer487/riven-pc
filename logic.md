@@ -333,4 +333,3 @@ These flags turn the Discord embed orange and add a "⚠️ Needs Review" sectio
 | `src/price_checker.py` | CLI entry point |
 | `src/bot.py` | Discord bot: /price (text/image/wfm), context menu OCR, /stats |
 | `src/ocr.py` | Riven screenshot OCR: preprocessing → RapidOCR → stat/roll/MR parsing |
-| `src/collected_db.py` | SQLite DB for user OCR submissions + price check logging |
