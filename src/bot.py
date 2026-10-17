@@ -827,7 +827,13 @@ def main():
 
     @bot.event
     async def on_ready():
+        # tree.sync() alone only syncs GLOBAL commands in discord.py — the
+        # guild-scoped /bis and /devbis need an explicit per-guild sync.
         await tree.sync()
+        try:
+            await tree.sync(guild=discord.Object(id=BIS_GUILD_ID))
+        except Exception as e:
+            print(f"  guild sync warning (is the bot still in the bis guild?): {e}")
         try:
             await _restrict_devbis()
         except Exception as e:
