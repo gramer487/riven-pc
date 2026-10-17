@@ -229,6 +229,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp; also the importer's `of_catalogs.json` (overframe item/mod catalogue cache, 7d TTL) | 1h version re-check, stale-assets fallback (gitignored) |
 | `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Committed — no TTL, refreshed by the manual sweep `python src/overframe.py --import` |
+| `data/bis.json` | Community best-in-slot rolls per weapon (best combo, negative, replacement, note) — `/bis` | Manual |
 | `data/dispo.json` | Weapon dispositions | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
@@ -250,6 +251,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
 | `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
+| `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes from weapons.json) |
 | `/stats [invisible]` | Slash | Owner-only in-memory usage stats — unique users + rivens appraised (resets on restart) |
 | `Price Check Riven` | Context menu | Right-click riven screenshot → OCR readout embed |
 

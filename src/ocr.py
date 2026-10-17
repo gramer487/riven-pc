@@ -2161,6 +2161,19 @@ def process_riven_image(image_bytes: bytes) -> dict:
                 if "rolls not detected" not in r
             ]
 
+    # The reroll icon left of the roll counter is sometimes fused into the
+    # number by OCR ("54" -> "954"). Re-read the digits alone and adopt that
+    # value when it matches the tail of the original.
+    if result.get("rolls") is not None and "no_text" not in result:
+        fixed_rolls = _strip_reroll_icon(image, result["rolls"])
+        if fixed_rolls != result["rolls"]:
+            # the dual-pass disagreement was the icon fusion, now resolved
+            result["rolls"] = fixed_rolls
+            result["review_reasons"] = [
+                r for r in result.get("review_reasons", [])
+                if "dual-pass: rolls disagreement" not in r
+            ]
+
     # Detect mod rank from dots (informational only — the "< 10%" heuristic
     # in _parse_ocr_text handles the actual review logic)
     if "no_text" not in result:
@@ -2237,6 +2250,68 @@ def _scan_bottom_for_rolls(image: Image.Image) -> Optional[int]:
                         return val
 
     return None
+
+
+def _strip_reroll_icon(image: Image.Image, rolls: int) -> int:
+    """Undo the reroll icon being read as a leading digit of the roll count.
+
+    The reroll icon (a small square glyph) sits immediately left of the
+    roll counter; OCR sometimes fuses it with the number ("54" -> "954").
+    The icon is the only roughly-square glyph there — digits are taller
+    than wide — so find it in the binarized bottom strip, re-read the
+    digits to its right alone, and adopt that value when it matches the
+    tail of the original. Any failure keeps the original value.
+    """
+    import cv2
+
+    if image.mode != "RGB":
+        image = image.convert("RGB")
+    arr = np.array(image)
+    gray = cv2.cvtColor(arr, cv2.COLOR_RGB2GRAY)
+    filtered = cv2.bilateralFilter(gray, 9, 75, 75)
+    h, w = filtered.shape
+    y_start = int(h * 0.80)
+    _, th = cv2.threshold(
+        filtered[y_start:, :], 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU
+    )
+    if th.mean() > 128:
+        th = 255 - th  # ink is white
+
+    n, _, stats, _ = cv2.connectedComponentsWithStats(th, 8)
+    icon = None
+    digits = []
+    for i in range(1, n):
+        x, y, cw, ch, _ = stats[i]
+        if x < w * 0.5:
+            continue  # roll counter lives on the right half (MR text is left)
+        if ch < 10:
+            continue  # dust specks and the rank dots
+        if cw / ch >= 0.75:
+            icon = (x, y, cw, ch)  # square glyph = the reroll icon
+        else:
+            digits.append(x)
+    if icon is None or not digits:
+        return rolls
+
+    # Digit components to the right of the icon
+    right = [x for x in digits if x >= icon[0]]
+    if not right:
+        return rolls
+    x0 = min(right)
+    crop = th[:, x0 - 3:]
+    if crop.shape[1] < 8:
+        return rolls
+    up = cv2.resize(crop, (crop.shape[1] * 5, crop.shape[0] * 5),
+                    interpolation=cv2.INTER_CUBIC)
+    up_rgb = cv2.cvtColor(up, cv2.COLOR_GRAY2RGB)
+
+    for _, text, _ in _run_ocr(up_rgb):
+        m = re.match(r"^\s*0?(\d{1,4})\s*$", text.strip())
+        if m:
+            val = int(m.group(1))
+            if str(rolls).endswith(str(val)):
+                return val
+    return rolls
 
 
 def _scan_bottom_for_rank(image: Image.Image) -> Optional[int]:

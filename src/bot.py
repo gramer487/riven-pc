@@ -5,12 +5,15 @@ Context menu: Right-click image → Apps → Price Check Riven (OCR-based)
 Slash command: /stats — show how many rivens have been submitted
 Slash command: /gradeimage — grade a riven from a screenshot (no price)
 Slash command: /appraise — grades + best mod slot via DPS simulation
+Slash command: /bis — best-in-slot riven roll for a weapon (community data)
 """
 
 import os
 import io
+import json
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import discord
 from discord import app_commands
@@ -22,7 +25,7 @@ from ocr import process_riven_image, init_ocr
 from grading import GradeCalculator
 import underframe
 import underframe_sim
-from trash_detector import detect_trash, fetch_cheapest_online
+from trash_detector import detect_trash, fetch_cheapest_online, _family_name
 
 _grader = GradeCalculator()
 
@@ -36,6 +39,54 @@ def _is_owner(interaction: discord.Interaction) -> bool:
     """Owner check — compares against OWNERUID from .env (fails closed). Used by /stats."""
     owner_id = os.getenv("OWNERUID")
     return bool(owner_id) and str(interaction.user.id) == owner_id.strip()
+
+
+DATA_DIR = Path(__file__).parent.parent / "data"
+
+_bis_cache = None
+_bis_weapon_names_cache = None
+_bis_families_cache = None
+
+
+def _load_bis() -> dict:
+    """data/bis.json {weapon display: {best_in_slot, negative, replacement, note}}, cached."""
+    global _bis_cache
+    if _bis_cache is None:
+        try:
+            with open(DATA_DIR / "bis.json", encoding="utf-8") as f:
+                _bis_cache = json.load(f)
+        except (OSError, ValueError):
+            _bis_cache = {}
+    return _bis_cache
+
+
+def _bis_entry(weapon: str) -> dict | None:
+    """bis.json entry for the weapon — exact display name, then by family
+    (a "Sobek" entry covers "Kuva Sobek", same logic as trash_exceptions)."""
+    bis = _load_bis()
+    if weapon in bis:
+        return bis[weapon]
+    global _bis_families_cache
+    if _bis_families_cache is None:
+        _bis_families_cache = {_family_name(k): v for k, v in bis.items()}
+    return _bis_families_cache.get(_family_name(weapon))
+
+
+def _load_bis_weapon_names() -> list:
+    """Weapon display names from weapons.json, sorted (autocomplete source)."""
+    global _bis_weapon_names_cache
+    if _bis_weapon_names_cache is None:
+        try:
+            with open(DATA_DIR / "weapons.json", encoding="utf-8") as f:
+                data = json.load(f)
+            _bis_weapon_names_cache = sorted(
+                str(info["display"])
+                for info in data.values()
+                if isinstance(info, dict) and info.get("display")
+            )
+        except (OSError, ValueError, AttributeError):
+            _bis_weapon_names_cache = []
+    return _bis_weapon_names_cache
 
 
 # ── OCR Context Menu ── ──────────────────────────────────────────────────
@@ -722,6 +773,44 @@ def main():
         embed.add_field(name="Rivens Appraised", value=str(stats_appraised), inline=True)
 
         await interaction.followup.send(embed=embed, ephemeral=invisible)
+
+    # ── Slash command: /bis ────────────────────────────────────────────────
+
+    @tree.command(name="bis", description="Best-in-slot riven roll for a weapon (community data)")
+    @app_commands.describe(
+        weapon="Weapon name (autocompletes from the weapon list)",
+        invisible="Only you can see the result (default: Yes)",
+    )
+    async def bis_command(interaction: discord.Interaction, weapon: str, invisible: bool = True):
+        await interaction.response.defer(ephemeral=invisible)
+
+        embed = discord.Embed(title=weapon, color=discord.Color.gold())
+        entry = _bis_entry(weapon)
+        if not entry:
+            embed.description = "No BiS data for this weapon yet."
+            await interaction.followup.send(embed=embed, ephemeral=invisible)
+            return
+
+        best = entry.get("best_in_slot")
+        if isinstance(best, list):
+            best = "\n".join(best)  # some weapons have multiple best combos
+        embed.add_field(name="Best Combination", value=best or "—", inline=False)
+        embed.add_field(name="Negative", value=entry.get("negative") or "—", inline=True)
+        embed.add_field(name="Replacement", value=entry.get("replacement") or "—", inline=True)
+        if entry.get("note"):
+            embed.add_field(name="Note", value=entry["note"], inline=False)
+        embed.set_footer(text="data gathered from <@631020173972865034> / bestinslots")
+        await interaction.followup.send(embed=embed, ephemeral=invisible)
+
+    @bis_command.autocomplete("weapon")
+    async def bis_weapon_autocomplete(interaction: discord.Interaction, current: str):
+        cur = current.strip().lower()
+        if not cur:
+            return []
+        names = _load_bis_weapon_names()
+        matches = [n for n in names if cur in n.lower()]
+        matches.sort(key=lambda n: (not n.lower().startswith(cur), n.lower()))
+        return [app_commands.Choice(name=n, value=n) for n in matches[:25]]
 
     # ── Slash command: /gradeimage ─────────────────────────────────────────
 

@@ -49,6 +49,10 @@ The embed shows a field for every scenario: the default Grineer dummy, plus one 
 
 OCR + grades only — no DPS sim. Fast, same grade letters as `/appraise`.
 
+### `/bis <weapon> [invisible]`
+
+Best-in-slot riven roll from `data/bis.json` (community data): the best combination (some weapons have two — one per line), the best negative, the mod it replaces, and a note. The required `weapon` field autocompletes from `data/weapons.json`; entries match by weapon family (a "Sobek" entry covers "Kuva Sobek"), and weapons without data get a "No BiS data for this weapon yet." embed.
+
 ### `/stats [invisible]`
 
 Owner-only usage stats: unique users and how many rivens have been appraised (in-memory — resets on restart, nothing stored).

@@ -98,7 +98,7 @@
     "positives": ["reload_speed"]
   },
   "Sobek": {
-    "negatives": ["status_chance"],
+    "negatives": ["status_chance","Projectile_speed"],
     "positives": ["damage_vs_corpus", "damage_vs_grineer", "damage_vs_infested","Status_duration"]
   },
   "Sporothrix": {

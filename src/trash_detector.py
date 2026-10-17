@@ -58,6 +58,7 @@ _CSV_ABBREV = {
     "mc": ("magazine_capacity",),
     "ammo": ("ammo_maximum",),
     "pt": ("punch_through",),
+    "pfs": ("projectile_speed",),
     "rls": ("reload_speed",),
     "rec": ("weapon_recoil",),
     "rng": ("range",),

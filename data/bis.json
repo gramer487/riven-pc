@@ -3,7 +3,7 @@
     "best_in_slot": "DMG TOX/HEAT CORRO",
     "negative": "ZOOM",
     "replacement": "Malignant Force / Hellfire",
-    "note": ""
+    "note": "Replace heat if you dont play Wildfire."
   },
   "Ack & Brunt": {
     "best_in_slot": "",
@@ -126,10 +126,10 @@
     "note": ""
   },
   "Amanata": {
-    "best_in_slot": "ELEC RANGE CORRO/VIRAL",
+    "best_in_slot": ["ELEC RANGE CORRO/VIRAL","CD ELEC SDMG"],
     "negative": "SLASH",
     "replacement": "Shocking Touch",
-    "note": ""
+    "note": "Viral > Corrosive if you Corrosive Projection, Non-spliced stat is for external priming"
   },
   "Ambassador": {
     "best_in_slot": "CD ELEC CORRO",
@@ -156,10 +156,10 @@
     "note": ""
   },
   "Anku": {
-    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "best_in_slot": ["DMG ELEC CORRO/VIRAL","DMG ELEC SDMG"],
     "negative": "PUNC",
     "replacement": "Voltaic Strike",
-    "note": ""
+    "note": "Viral > Corrosive if you Corrosive Projection, Non-spliced stat is for external priming"
   },
   "Ankyros": {
     "best_in_slot": "",
@@ -306,10 +306,10 @@
     "note": ""
   },
   "Bo": {
-    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "best_in_slot": ["DMG ELEC CORRO/VIRAL","CD DMG ELEC"],
     "negative": "IMP",
     "replacement": "Shocking Touch",
-    "note": ""
+    "note": "Viral > Corrosive if you Corrosive Projection, Non-spliced stat is for external priming"
   },
   "Boar": {
     "best_in_slot": "CD MS VIRAL",
@@ -330,9 +330,9 @@
     "note": ""
   },
   "Boltor": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
+    "best_in_slot": "CC CD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Critical Delay",
     "note": ""
   },
   "Brakk": {
@@ -348,9 +348,9 @@
     "note": ""
   },
   "Braton": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
+    "best_in_slot": "CC CD CORRO",
+    "negative": "ZOOM",
+    "replacement": "Critical Delay",
     "note": ""
   },
   "Broken Scepter": {
@@ -672,10 +672,10 @@
     "note": ""
   },
   "Dual Ichor": {
-    "best_in_slot": "DMG ELEC CORRO/VIRAL",
+    "best_in_slot": ["DMG ELEC CORRO","DMG ELEC SDMG"],
     "negative": "FIN/EFF",
-    "replacement": "",
-    "note": ""
+    "replacement": "Shocking Touch",
+    "note": "Non-spliced stat is for external priming"
   },
   "Dual Kamas": {
     "best_in_slot": "",
@@ -918,10 +918,10 @@
     "note": ""
   },
   "Glaive": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
-    "note": ""
+    "best_in_slot": "CC DMG ELEC",
+    "negative": "SLASH",
+    "replacement": "Shocking Touch",
+    "note": "Influence Build."
   },
   "Glaxion": {
     "best_in_slot": "CD TOX VIRAL",
@@ -1263,7 +1263,7 @@
     "best_in_slot": "DMG MS VIRAL",
     "negative": "CC",
     "replacement": "Hornet Strike",
-    "note": ""
+    "note": "Non-Crit"
   },
   "Lanka": {
     "best_in_slot": "",
@@ -1416,10 +1416,10 @@
     "note": ""
   },
   "Nami Solo": {
-    "best_in_slot": "RANGE ELEC CORRO/VIRAL",
+    "best_in_slot": ["RANGE ELEC CORRO/VIRAL","RANGE ELEC DMG"],
     "negative": "SLASH",
     "replacement": "Shocking Touch",
-    "note": ""
+    "note": "Viral > Corrosive if you Corrosive Projection, Non-spliced stat is for external priming"
   },
   "Nataruk": {
     "best_in_slot": "",
@@ -1461,7 +1461,7 @@
     "best_in_slot": "CD MS CORRO",
     "negative": "IMP/ZOOM/SLASH/REC/PFS",
     "replacement": "Target Cracker",
-    "note": ""
+    "note": "Non-Saryn"
   },
   "Ogris": {
     "best_in_slot": "",
@@ -1476,10 +1476,10 @@
     "note": ""
   },
   "Okina": {
-    "best_in_slot": "DMG ELEC CORRO/VIRAL",
-    "negative": "PUNC",
+    "best_in_slot": ["DMG ELEC CORRO/VIRAL","CD ELEC SDMG"],
+    "negative": "SLASH",
     "replacement": "Shocking Touch",
-    "note": ""
+    "note": "Viral > Corrosive if you Corrosive Projection, Non-spliced stat is for external priming"
   },
   "Onos": {
     "best_in_slot": "",
@@ -1542,10 +1542,10 @@
     "note": ""
   },
   "Pathocyst": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
-    "note": ""
+    "best_in_slot": ["CC ELEC CORRO","DMG CC ELEC"],
+    "negative": "IMP",
+    "replacement": "Shocking Touch",
+    "note": "DMG CC ELEC can be better if the enemies suffer from overkill issues"
   },
   "Pennant": {
     "best_in_slot": "",
@@ -1890,9 +1890,9 @@
     "note": ""
   },
   "Soma": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
+    "best_in_slot": "CD DMG CORRO",
+    "negative": "ZOOM",
+    "replacement": "Vital Sense",
     "note": ""
   },
   "Sonicor": {
@@ -1968,10 +1968,10 @@
     "note": ""
   },
   "Strun": {
-    "best_in_slot": "MS FR VIRAL",
+    "best_in_slot": "MS FR CORRO",
     "negative": "ZOOM",
     "replacement": "Shotgun Barrage",
-    "note": ""
+    "note": "Viral Elec build."
   },
   "Stubba": {
     "best_in_slot": "",
@@ -1983,7 +1983,7 @@
     "best_in_slot": "CD DMG FR",
     "negative": "ZOOM",
     "replacement": "Anemic Agility",
-    "note": ""
+    "note": "Enervate"
   },
   "Sun & Moon": {
     "best_in_slot": "",
@@ -2334,9 +2334,9 @@
     "note": ""
   },
   "Zakti": {
-    "best_in_slot": "",
-    "negative": "",
-    "replacement": "",
+    "best_in_slot": "DMG TOX CORRO",
+    "negative": "ZOOM",
+    "replacement": "Pistol Pestilence",
     "note": ""
   },
   "Zarr": {
