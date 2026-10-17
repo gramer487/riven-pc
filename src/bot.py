@@ -6,6 +6,7 @@ Slash command: /stats — show how many rivens have been submitted
 Slash command: /gradeimage — grade a riven from a screenshot (no price)
 Slash command: /appraise — grades + best mod slot via DPS simulation
 Slash command: /bis — best-in-slot riven roll for a weapon (community data)
+Slash command: /devbis — create/update best-in-slot data (BUILDERUID only)
 """
 
 import os
@@ -41,7 +42,22 @@ def _is_owner(interaction: discord.Interaction) -> bool:
     return bool(owner_id) and str(interaction.user.id) == owner_id.strip()
 
 
+def _is_builder(interaction: discord.Interaction) -> bool:
+    """Builder check for /devbis — BUILDERUID from .env, owner always allowed. Fails closed."""
+    builder_id = os.getenv("BUILDERUID")
+    return (
+        bool(builder_id) and str(interaction.user.id) == builder_id.strip()
+    ) or _is_owner(interaction)
+
+
 DATA_DIR = Path(__file__).parent.parent / "data"
+
+# /bis and /devbis are registered only in this guild for now (bis.json is
+# still mostly empty — flip /bis global again once it's filled). /devbis's
+# admin-only visibility is patched in after sync (discord.py has no
+# default_member_permissions on tree.command). The BUILDERUID/OWNERUID
+# check still gates actual use.
+BIS_GUILD_ID = 1531066467640934671
 
 _bis_cache = None
 _bis_weapon_names_cache = None
@@ -70,6 +86,46 @@ def _bis_entry(weapon: str) -> dict | None:
     if _bis_families_cache is None:
         _bis_families_cache = {_family_name(k): v for k, v in bis.items()}
     return _bis_families_cache.get(_family_name(weapon))
+
+
+def _devbis_write(weapon, action, first, negative, replacement, note, second) -> str:
+    """Write a /devbis entry into data/bis.json; returns a status message.
+
+    'update' requires the entry to exist, 'create' requires it not to —
+    the mismatch guards typos. Entries are written under the exact name
+    typed (no family fallback — a variant row must be created explicitly).
+    A second combination stores best_in_slot as a two-line list.
+    """
+    try:
+        with open(DATA_DIR / "bis.json", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+
+    exists = weapon in data
+    if action == "update" and not exists:
+        return f"No entry for {weapon} — use create."
+    if action == "create" and exists:
+        return f"{weapon} already exists — use update."
+
+    data[weapon] = {
+        "best_in_slot": [first, second] if second else first,
+        "negative": negative,
+        "replacement": replacement,
+        "note": note or "",
+    }
+
+    try:
+        with open(DATA_DIR / "bis.json", "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except OSError as e:
+        return f"Failed to write bis.json: {e}"
+
+    # refresh the /bis caches so the new entry shows immediately
+    global _bis_cache, _bis_families_cache
+    _bis_cache = None
+    _bis_families_cache = None
+    return f"{'Updated' if action == 'update' else 'Created'} {weapon} ✓"
 
 
 def _load_bis_weapon_names() -> list:
@@ -747,9 +803,35 @@ def main():
     except Exception as e:
         print(f"  OCR init warning: {e}")
 
+    async def _restrict_devbis():
+        """PATCH /devbis to admin-visible in its guild after sync.
+
+        discord.py 2.7's tree.command has no default_member_permissions, so
+        set it via the API instead. Non-fatal: the BUILDERUID gate still
+        guards actual use even if this fails.
+        """
+        guild = discord.Object(id=BIS_GUILD_ID)
+        for cmd in await tree.fetch_commands(guild=guild):
+            if cmd.name == "devbis":
+                app = await bot.application_info()
+                resp = requests.patch(
+                    f"https://discord.com/api/v10/applications/{app.id}"
+                    f"/guilds/{BIS_GUILD_ID}/commands/{cmd.id}",
+                    headers={"Authorization": f"Bot {token}"},
+                    json={"default_member_permissions": "8"},  # ADMINISTRATOR bit
+                    timeout=10,
+                )
+                if resp.status_code != 200:
+                    print(f"  devbis permission patch HTTP {resp.status_code}: {resp.text[:200]}")
+                return
+
     @bot.event
     async def on_ready():
         await tree.sync()
+        try:
+            await _restrict_devbis()
+        except Exception as e:
+            print(f"  devbis permission patch warning: {e}")
         print(f"Logged in as {bot.user}. Slash commands and context menus synced.")
 
     # ── Slash command: /stats ──────────────────────────────────────────────
@@ -776,7 +858,11 @@ def main():
 
     # ── Slash command: /bis ────────────────────────────────────────────────
 
-    @tree.command(name="bis", description="Best-in-slot riven roll for a weapon (community data)")
+    @tree.command(
+        name="bis",
+        description="Best-in-slot riven roll for a weapon (community data)",
+        guild=discord.Object(id=BIS_GUILD_ID),
+    )
     @app_commands.describe(
         weapon="Weapon name (autocompletes from the weapon list)",
         invisible="Only you can see the result (default: Yes)",
@@ -817,6 +903,51 @@ def main():
         matches = [n for n in names if cur in n.lower()]
         matches.sort(key=lambda n: (not n.lower().startswith(cur), n.lower()))
         return [app_commands.Choice(name=n, value=n) for n in matches[:25]]
+
+    # ── Slash command: /devbis ─────────────────────────────────────────────
+
+    @tree.command(
+        name="devbis",
+        description="Create/update best-in-slot data (builder only)",
+        guild=discord.Object(id=BIS_GUILD_ID),
+    )
+    @app_commands.describe(
+        weapon="Weapon name (autocompletes from the weapon list)",
+        action="Create a new entry or update an existing one",
+        first="Best combination (e.g. MS FR SDMG)",
+        negative="Best negative (e.g. ZOOM)",
+        replacement="Replacement mod(s) (e.g. Shotgun Barrage)",
+        note="Optional note",
+        second="Optional second best combination",
+    )
+    @app_commands.choices(
+        action=[
+            app_commands.Choice(name="update", value="update"),
+            app_commands.Choice(name="create", value="create"),
+        ]
+    )
+    async def devbis_command(
+        interaction: discord.Interaction,
+        weapon: str,
+        action: str,
+        first: str,
+        negative: str,
+        replacement: str,
+        note: str = None,
+        second: str = None,
+    ):
+        if not _is_builder(interaction):
+            await interaction.response.send_message(
+                "You are not authorized to use this command.", ephemeral=True
+            )
+            return
+        await interaction.response.defer(ephemeral=True)
+        status = _devbis_write(weapon, action, first, negative, replacement, note, second)
+        await interaction.followup.send(status, ephemeral=True)
+
+    @devbis_command.autocomplete("weapon")
+    async def devbis_weapon_autocomplete(interaction: discord.Interaction, current: str):
+        return await bis_weapon_autocomplete(interaction, current)
 
     # ── Slash command: /gradeimage ─────────────────────────────────────────
 

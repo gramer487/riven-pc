@@ -25,6 +25,9 @@ data/underframe_assets/
 data/underframe_data.json
 data/overframe_assets/
 
+# ── Best-in-slot data (live-edited on the server by /devbis) ──
+data/bis.json
+
 # ── Python ──
 __pycache__/
 *.pyc

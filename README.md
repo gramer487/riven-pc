@@ -15,6 +15,7 @@ Set your bot token and owner ID in `.env` (gitignored):
 ```
 DISCORD_TOKEN=your_token_here
 OWNERUID=your_discord_user_id
+BUILDERUID=builder_discord_user_id
 ```
 
 **Run from the `src/` directory** (imports use flat paths):
@@ -26,7 +27,7 @@ python bot.py
 
 ## Commands
 
-All commands are open to everyone. `/stats` is owner-only (`OWNERUID` from `.env`).
+All commands are open to everyone. `/stats` is owner-only (`OWNERUID` from `.env`); `/devbis` is builder-only (`BUILDERUID` from `.env`, owner always allowed) and only appears in the bis guild (guild-scoped, visible to its admins). `/bis` is temporarily guild-scoped to the bis guild too, until `data/bis.json` is mostly filled — then it goes global again.
 
 ### `/appraise <image|url> [invisible]`
 
