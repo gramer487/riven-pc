@@ -799,7 +799,13 @@ def main():
         embed.add_field(name="Replacement", value=entry.get("replacement") or "—", inline=True)
         if entry.get("note"):
             embed.add_field(name="Note", value=entry["note"], inline=False)
-        embed.set_footer(text="data gathered from <@631020173972865034> / bestinslots")
+        # Footers don't render markdown links, so the attribution sits in the
+        # last field: same text, clickable to the profile, no mention ping.
+        embed.add_field(
+            name="​",
+            value="data gathered from <@!631020173972865034> / bestinslots",
+            inline=False,
+        )
         await interaction.followup.send(embed=embed, ephemeral=invisible)
 
     @bis_command.autocomplete("weapon")
