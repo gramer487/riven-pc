@@ -366,6 +366,8 @@ def _build_url(build: dict) -> str | None:
     (strip diacritics, keep only A-Za-z0-9, spaces/underscores become
     dashes). None when there is no name or slug to build a link from.
     """
+    if build.get("imported"):
+        return None  # screenshot-imported builds have no source page
     if build.get("source_url"):
         return build["source_url"]
     slug = build.get("slug")
@@ -411,7 +413,10 @@ def appraise(weapon: str, ocr_result: dict, *, samples: int = SAMPLES,
             "warnings": warnings,
         }
 
-    if build.get("name"):
+    if build.get("imported"):
+        build_source = "imported"
+        build_title = build["name"]
+    elif build.get("name"):
         build_source = "family" if build.get("itemName") != weapon else "trusted"
         build_title = build["name"]
     else:

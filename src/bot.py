@@ -29,6 +29,8 @@ from ocr import process_riven_image, init_ocr
 from grading import GradeCalculator
 import underframe
 import underframe_sim
+import buildocr
+import build_import
 from trash_detector import detect_trash, fetch_cheapest_online, _family_name
 
 _grader = GradeCalculator()
@@ -500,9 +502,79 @@ def _appraise_setup(weapon: str, ocr_result: dict) -> tuple[list, dict]:
     return builds, _appraise_sim(weapon, ocr_result, build=initial)
 
 
+def _read_custom_build(weapon: str, image_bytes: bytes, ocr_result: dict) -> dict:
+    """Blocking: OCR a build screenshot and assemble a site-format build.
+
+    Raises ValueError with a user-facing message when nothing usable was read.
+    """
+    build_ocr = buildocr.read_build(io.BytesIO(image_bytes))
+    if build_ocr.get("riven"):
+        raise ValueError(
+            "The build screenshot shows a riven card — use a rivenless build "
+            "so the sweep can test the riven in every slot."
+        )
+    if not build_ocr.get("mods"):
+        raise ValueError("No mods could be read from the build screenshot.")
+    build = build_import.build_from_ocr(weapon, build_ocr)
+    if build is None:
+        raise ValueError(f"The sim does not support {weapon}.")
+    return build
+
+
 def _build_title(build: dict, weapon: str) -> str:
     """The dropdown/title name for a build."""
     return build.get("name") or f"{weapon} — generated build"
+
+
+class BuildImportModal(discord.ui.Modal, title="Import custom build"):
+    """Upload a build screenshot; the riven is swept into that build."""
+
+    upload = discord.ui.Label(
+        text="Build screenshot",
+        description="Include a full build screenshot with all the mods and arcanes visible.",
+        component=discord.ui.FileUpload(required=True),
+    )
+
+    def __init__(self, view: "BuildSelectView"):
+        super().__init__(timeout=300)
+        self.view_ref = view
+        self.origin = None
+
+    async def on_submit(self, interaction: discord.Interaction):
+        attachment = self.upload.component.values[0]
+        # OCR + sim take far longer than the 3 s modal-submit window.
+        await interaction.response.defer(thinking=True, ephemeral=True)
+        view = self.view_ref
+        try:
+            image_bytes = await attachment.read()
+            build = await asyncio.get_event_loop().run_in_executor(
+                _executor, _read_custom_build, view.weapon, image_bytes, view.ocr_result,
+            )
+            sim = await asyncio.get_event_loop().run_in_executor(
+                _sim_executor, _appraise_sim, view.weapon, view.ocr_result, build,
+                view.fire_mode,
+            )
+        except Exception as e:
+            await interaction.edit_original_response(content=f"Import failed: {e}")
+            return
+        view.current_build = build
+        view.fire_mode = sim.get("fire_mode") or view.fire_mode
+        embed = _build_appraise_embed(view.ocr_result, sim, image_url=view.image_url,
+                                      show_warnings=view.dev)
+        await self.origin.edit_original_response(embed=embed, view=view)
+        await interaction.edit_original_response(content="Build imported.")
+
+
+class ImportBuildButton(discord.ui.Button):
+    """Opens the upload modal; edits the appraisal message when it returns."""
+
+    def __init__(self):
+        super().__init__(label="Import custom build", style=discord.ButtonStyle.secondary)
+
+    async def callback(self, interaction: discord.Interaction):
+        modal = BuildImportModal(self.view)
+        modal.origin = interaction
+        await interaction.response.send_modal(modal)
 
 
 class BuildSelectView(discord.ui.View):
@@ -521,6 +593,7 @@ class BuildSelectView(discord.ui.View):
         self.ocr_result = ocr_result
         self.builds = builds
         self.current_index = current_index
+        self.current_build = builds[current_index] if builds else None
         self.image_url = image_url
         self.dev = dev
         self.fire_modes = list(fire_modes or [])
@@ -541,6 +614,8 @@ class BuildSelectView(discord.ui.View):
             self.add_item(self.fire_select)
         if extra_button is not None:
             self.add_item(extra_button)
+        if self.weapon:
+            self.add_item(ImportBuildButton())
 
     def _options(self) -> list:
         return [
@@ -570,6 +645,7 @@ class BuildSelectView(discord.ui.View):
             self.fire_mode,
         )
         self.current_index = index
+        self.current_build = self.builds[index]
         self.select.placeholder = f"Build: {_build_title(self.builds[index], self.weapon)}"[:150]
         self.select.options = self._options()
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
@@ -581,7 +657,7 @@ class BuildSelectView(discord.ui.View):
         await interaction.response.defer()
         sim = await asyncio.get_event_loop().run_in_executor(
             _sim_executor, _appraise_sim, self.weapon, self.ocr_result,
-            self.builds[self.current_index], self.fire_mode,
+            self.current_build, self.fire_mode,
         )
         self.fire_select.placeholder = f"Fire Mode: {self.fire_mode}"[:150]
         self.fire_select.options = self._fire_options()
@@ -802,13 +878,9 @@ class TrashNoteView(discord.ui.View):
                                  self.price, image_url=self.image_url, dev=self.dev)
         fire_modes = (sim or {}).get("fire_modes") or []
         fire_mode = (sim or {}).get("fire_mode")
-        if len(builds) >= 2 or len(fire_modes) >= 2:
-            view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
-                                   self.image_url, extra_button=back, dev=self.dev,
-                                   fire_modes=fire_modes, fire_mode=fire_mode)
-        else:
-            view = discord.ui.View(timeout=300)
-            view.add_item(back)
+        view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
+                               self.image_url, extra_button=back, dev=self.dev,
+                               fire_modes=fire_modes, fire_mode=fire_mode)
         await interaction.edit_original_response(embed=embed, view=view)
 
 
@@ -1052,6 +1124,7 @@ def main():
     @app_commands.describe(
         image="Paste a riven screenshot",
         url="Or provide an image URL instead of pasting",
+        custombuild="Build screenshot — sweep the riven into it instead of featured builds",
         invisible="Only you can see the result (default: Yes)",
         dev="Developer password (shows stat weights and sim warnings)",
     )
@@ -1059,6 +1132,7 @@ def main():
         interaction: discord.Interaction,
         image: discord.Attachment = None,
         url: str = None,
+        custombuild: discord.Attachment = None,
         invisible: bool = True,
         dev: str = None,
     ):
@@ -1116,8 +1190,30 @@ def main():
 
         weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
 
-        # Trash gate — worthless rolls skip grades and the sim entirely
-        is_trash, trash_reasons = detect_trash(ocr_result, weapon, show_weights=dev is not None)
+        # A custom build replaces the featured builds entirely: read it first
+        # so a failed read still produces an appraisal embed with the reason.
+        custom_build = None
+        custom_error = None
+        if custombuild is not None:
+            if not (custombuild.content_type or "").startswith("image/"):
+                custom_error = "The custombuild attachment is not an image."
+            elif weapon:
+                try:
+                    build_bytes = await custombuild.read()
+                    custom_build = await asyncio.get_event_loop().run_in_executor(
+                        _executor, _read_custom_build, weapon, build_bytes, ocr_result,
+                    )
+                except Exception as e:
+                    custom_error = str(e)
+            else:
+                custom_error = "The weapon was not identified, so the build was not used."
+
+        # Trash gate — worthless rolls skip grades and the sim entirely.
+        # A custom build run is always a sim request, so it skips the gate.
+        is_trash, trash_reasons = False, []
+        if custombuild is None:
+            is_trash, trash_reasons = detect_trash(ocr_result, weapon,
+                                                   show_weights=dev is not None)
         if is_trash:
             price = None
             if weapon:
@@ -1138,20 +1234,28 @@ def main():
         builds = []
         sim = None
         if weapon:
-            builds, sim = await asyncio.get_event_loop().run_in_executor(
-                _sim_executor, _appraise_setup, weapon, ocr_result,
-            )
+            if custombuild is not None:
+                if custom_build is not None:
+                    sim = await asyncio.get_event_loop().run_in_executor(
+                        _sim_executor, _appraise_sim, weapon, ocr_result, custom_build,
+                    )
+                else:
+                    # no_build renders the detail verbatim instead of
+                    # "Simulation failed: ..." — it's a bad screenshot, not a sim error.
+                    sim = {"ok": False, "reason": "no_build", "warnings": [],
+                           "detail": custom_error}
+            else:
+                builds, sim = await asyncio.get_event_loop().run_in_executor(
+                    _sim_executor, _appraise_setup, weapon, ocr_result,
+                )
 
         embed = _build_appraise_embed(ocr_result, sim, image_url=image_url,
                                       show_warnings=dev is not None)
         fire_modes = (sim or {}).get("fire_modes") or []
         fire_mode = (sim or {}).get("fire_mode")
-        if len(builds) >= 2 or len(fire_modes) >= 2:
-            view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
-                                   dev=dev is not None, fire_modes=fire_modes,
-                                   fire_mode=fire_mode)
-        else:
-            view = None
+        view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
+                               dev=dev is not None, fire_modes=fire_modes,
+                               fire_mode=fire_mode)
         await interaction.edit_original_response(embed=embed, view=view)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────
