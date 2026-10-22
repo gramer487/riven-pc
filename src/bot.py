@@ -115,25 +115,36 @@ def _load_bis() -> dict:
     return _bis_cache
 
 
+def _has_bis_data(entry) -> bool:
+    """True when any BiS field is filled — blank rows are only placeholders."""
+    return isinstance(entry, dict) and any(
+        entry.get(field) for field in ("best_in_slot", "negative", "replacement", "note")
+    )
+
+
 def _bis_entry(weapon: str) -> dict | None:
     """bis.json entry for the weapon — exact display name, then by family
-    (a "Sobek" entry covers "Kuva Sobek", same logic as trash_exceptions)."""
+    (a "Sobek" entry covers "Kuva Sobek", same logic as trash_exceptions).
+    Blank placeholder rows count as no entry."""
     bis = _load_bis()
-    if weapon in bis:
-        return bis[weapon]
+    exact = bis.get(weapon)
+    if _has_bis_data(exact):
+        return exact
     global _bis_families_cache
     if _bis_families_cache is None:
-        _bis_families_cache = {_family_name(k): v for k, v in bis.items()}
+        _bis_families_cache = {
+            _family_name(k): v for k, v in bis.items() if _has_bis_data(v)
+        }
     return _bis_families_cache.get(_family_name(weapon))
 
 
 def _devbis_write(weapon, action, first, negative, replacement, note, second) -> str:
     """Write a /devbis entry into data/bis.json; returns a status message.
 
-    'update' requires the entry to exist, 'create' requires it not to —
-    the mismatch guards typos. Entries are written under the exact name
-    typed (no family fallback — a variant row must be created explicitly).
-    A second combination stores best_in_slot as a two-line list.
+    'update' requires a filled entry, 'create' requires a blank or missing
+    one — the mismatch guards typos. Entries are written under the exact
+    name typed (no family fallback — a variant row must be created
+    explicitly). A second combination stores best_in_slot as a two-line list.
     """
     try:
         with open(DATA_DIR / "bis.json", encoding="utf-8") as f:
@@ -141,7 +152,7 @@ def _devbis_write(weapon, action, first, negative, replacement, note, second) ->
     except (OSError, ValueError):
         data = {}
 
-    exists = weapon in data
+    exists = _has_bis_data(data.get(weapon))
     if action == "update" and not exists:
         return f"No entry for {weapon} — use create."
     if action == "create" and exists:
@@ -182,6 +193,16 @@ def _load_bis_weapon_names() -> list:
         except (OSError, ValueError, AttributeError):
             _bis_weapon_names_cache = []
     return _bis_weapon_names_cache
+
+
+def _bis_choices(names: list, current: str) -> list:
+    """Autocomplete choices matching `current`, prefix matches first."""
+    cur = current.strip().lower()
+    if not cur:
+        return []
+    matches = [n for n in names if cur in n.lower()]
+    matches.sort(key=lambda n: (not n.lower().startswith(cur), n.lower()))
+    return [app_commands.Choice(name=n, value=n) for n in matches[:25]]
 
 
 # ── OCR Context Menu ── ──────────────────────────────────────────────────
@@ -1012,13 +1033,9 @@ def main():
 
     @bis_command.autocomplete("weapon")
     async def bis_weapon_autocomplete(interaction: discord.Interaction, current: str):
-        cur = current.strip().lower()
-        if not cur:
-            return []
-        names = _load_bis_weapon_names()
-        matches = [n for n in names if cur in n.lower()]
-        matches.sort(key=lambda n: (not n.lower().startswith(cur), n.lower()))
-        return [app_commands.Choice(name=n, value=n) for n in matches[:25]]
+        # Only weapons that actually have BiS data are offered.
+        names = [k for k, v in _load_bis().items() if _has_bis_data(v)]
+        return _bis_choices(names, current)
 
     # ── Slash command: /devbis ─────────────────────────────────────────────
 
@@ -1028,8 +1045,8 @@ def main():
         guild=discord.Object(id=BIS_GUILD_ID),
     )
     @app_commands.describe(
-        weapon="Weapon name (autocompletes from the weapon list)",
         action="Create a new entry or update an existing one",
+        weapon="Weapon name (autocompletes with the weapons that need/use an entry)",
         first="Best combination (e.g. MS FR SDMG)",
         negative="Best negative (e.g. ZOOM)",
         replacement="Replacement mod(s) (e.g. Shotgun Barrage)",
@@ -1044,8 +1061,8 @@ def main():
     )
     async def devbis_command(
         interaction: discord.Interaction,
-        weapon: str,
         action: str,
+        weapon: str,
         first: str,
         negative: str,
         replacement: str,
@@ -1063,7 +1080,20 @@ def main():
 
     @devbis_command.autocomplete("weapon")
     async def devbis_weapon_autocomplete(interaction: discord.Interaction, current: str):
-        return await bis_weapon_autocomplete(interaction, current)
+        # action is the first option, so it is already filled in when the
+        # weapon field autocompletes: create offers weapons without an
+        # entry, update offers the ones that have one.
+        action = interaction.namespace.action
+        bis = _load_bis()
+        if action == "create":
+            names = [n for n in _load_bis_weapon_names()
+                     if not _has_bis_data(bis.get(n))]
+        elif action == "update":
+            names = [k for k, v in bis.items() if _has_bis_data(v)]
+        else:  # action not picked yet — offer everything
+            names = sorted(set(_load_bis_weapon_names())
+                           | {k for k, v in bis.items() if _has_bis_data(v)})
+        return _bis_choices(names, current)
 
     # ── Slash command: /gradeimage ─────────────────────────────────────────
 

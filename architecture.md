@@ -252,8 +252,8 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
 | `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
-| `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes from weapons.json); temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is filled |
-| `/devbis <weapon> <update\|create> <first> <negative> <replacement> [note] [second]` | Slash | Builder-only (`BUILDERUID`) — writes `data/bis.json` entries directly; guild-scoped to `BIS_GUILD_ID`, admin-only there |
+| `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes with the weapons that have a filled entry); temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is filled |
+| `/devbis <create\|update> <weapon> <first> <negative> <replacement> [note] [second]` | Slash | Builder-only (`BUILDERUID`) — writes `data/bis.json` entries directly (weapon autocomplete depends on the action: create = no entry yet, update = already filled); guild-scoped to `BIS_GUILD_ID`, admin-only there |
 | `/stats [invisible]` | Slash | Owner-only usage stats — unique users + rivens appraised; persisted in `data/stats.json` (user IDs as salted HMACs only) |
 | `Price Check Riven` | Context menu | Right-click riven screenshot → OCR readout embed |
 
