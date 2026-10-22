@@ -68,7 +68,7 @@ The bot **does not reimplement Warframe math** — it downloads underframe.site'
 
 - **Deterministic**: 20 Monte-Carlo samples per variant with the same seed set for every variant (paired sampling) — the same riven grades identically every run.
 - **Builds**: the weapon's community builds from underframe.site (exact weapon first, then riven-family builds). No generated builds. For weapons underframe.site has no builds for, the bot falls back to cached **Ninjase** builds imported from overframe.gg ([src/overframe.py](src/overframe.py), cached in `data/builds.db` — the only creator whose builds are imported).
-- **Riven conversion**: OCR values are converted to the site's stored fractions (`signed_fraction / (disposition × (rank+1)/9)`), using the OCR'd weapon's disposition.
+- **Riven conversion**: OCR values are converted to the site's stored fractions (`signed_fraction / (disposition × (rank+1)/9)`), using the patched 1.2 disposition — every weapon's riven disposition was flattened to 1.2 on 2026-10-22, matching the site's `RIVEN_DEFAULT_DISPOSITION`.
 - **Fidelity details**: build external buffs (External Serration, Nourish), primed external statuses, initial combo, live combo counter, Blood Rush/Weeping Wounds/Gladiator scaling, and incarnon fire modes are all modeled exactly as the site models them.
 - **Assets**: `script.js` + wasm cached in `data/underframe_assets/` (gitignored), re-checked against the site's deploy version hourly; `data/underframe_data.json` caches the mod/build database (24h).
 
@@ -82,7 +82,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 │   ├── ocr.py                    # OCR parsing: preprocess → stats/rolls/MR extraction
 │   ├── ocr_engine.py             # OCR engine init: PaddleOCR v5 → RapidOCR → EasyOCR
 │   ├── grading.py                # GradeCalculator — dispo-aware stat grades
-│   ├── underframe.py             # underframe.site data: community builds, dispositions
+│   ├── underframe.py             # underframe.site data: community builds, riven stat tables
 │   ├── underframe_sim.py         # DPS sim driver: asset cache, riven conversion, Node subprocess
 │   ├── overframe.py              # Ninjase-build importer (manual sweep → data/builds.db)
 │   ├── trash_detector.py         # Trash gate: stat-weight scoring + warframe.market base value

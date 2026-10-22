@@ -196,11 +196,11 @@ def build_riven_mod(weapon: str, ocr_result: dict) -> tuple[dict | None, list[st
     two inversions cancel.
     """
     data = underframe.get_data()
-    dispo = data.get("weapon_dispositions", {}).get(weapon)
+    # 2026-10-22 patch: every weapon's riven disposition is 1.2, and the site
+    # dropped its per-weapon map (script.js getWeaponRivenDisposition returns
+    # RIVEN_DEFAULT_DISPOSITION = 1.2 unconditionally). Mirror the constant.
+    dispo = 1.2
     warnings: list[str] = []
-    if dispo is None:
-        warnings.append(f"{weapon} has no listed riven disposition — assuming 0.5.")
-        dispo = 0.5
     try:
         rank = int(ocr_result.get("mod_rank") or 8)
     except (TypeError, ValueError):

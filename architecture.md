@@ -129,7 +129,7 @@ appraise(weapon, ocr_result, build)
   ├─ build_riven_mod(): OCR entries → site-format riven
   │    stored = signed_fraction / (disposition × (rank+1)/9)
   │    percent stats ÷100, faction x1.32 → v−1,
-  │    disposition from the OCR'd weapon (not the family build's)
+  │    disposition is the patched constant 1.2 (2026-10-22 flatten)
   │
   ├─ scenarios: default Grineer dummy, + one per distinct
   │    faction stat on the riven (site preset scaled to SP lvl 145)
@@ -206,7 +206,7 @@ The generated/heuristic fallback build was removed (2026-09-28): verdicts are on
 
 ### 8. Riven conversion to site fractions
 
-The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` — not card values. Conversion: percent stats ÷100, non-percent as-is, faction stats x1.32 → v−1 (or ÷100 when ≥3). The disposition used is the OCR'd weapon's, never the family build's (Sobek 1.33 ≠ Kuva Sobek 0.8).
+The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` — not card values. Conversion: percent stats ÷100, non-percent as-is, faction stats x1.32 → v−1 (or ÷100 when ≥3). **Flattened dispositions (2026-10-22 patch):** every weapon's riven disposition is now 1.2 — DE flattened the whole table, and underframe.site hardcodes the same value (`RIVEN_DEFAULT_DISPOSITION` in its script.js) and no longer ships a per-weapon map. The bot mirrors the constant in both the sim and grading (`DISPOSITIONS_FLATTENED` / `RIVEN_DISPOSITION` in grading.py); per-weapon sources (dispo.json, the public export overlay) are ignored until dispositions diverge again.
 
 ### 9. Faction rivens get per-faction scenarios
 
@@ -226,11 +226,11 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 |---|---|---|
 | `data/locked_mods.json` | Mods never offered as riven swap targets — bare name = all weapons, `{"mod", "weapons"}` = only those weapons | Manual |
 | `data/trash_exceptions.json` | Trash-gate exemptions per weapon — listed stats never flag (e.g. −Critical Chance on Laetum); matched by weapon family | Manual |
-| `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats, dispositions | 24h TTL (gitignored) |
+| `data/underframe_data.json` | underframe.site `/api/data` bundle — weapons, mods, trusted builds, riven stats | 24h TTL (gitignored) |
 | `data/underframe_assets/` | `script.js`, `dps_calculator.js`, `dps_calculator.wasm`, version stamp; also the importer's `of_catalogs.json` (overframe item/mod catalogue cache, 7d TTL) | 1h version re-check, stale-assets fallback (gitignored) |
 | `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Committed — no TTL, refreshed by the manual sweep `python src/overframe.py --import` |
 | `data/bis.json` | Community best-in-slot rolls per weapon (best combo, negative, replacement, note) — `/bis` | Gitignored — lives on the server, edited live by `/devbis` |
-| `data/dispo.json` | Weapon dispositions | Manual update |
+| `data/dispo.json` | Weapon dispositions — ignored while `DISPOSITIONS_FLATTENED` (all 1.2, 2026-10-22 patch) | Manual update |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
 | `data/stat_weights.json` | Per-stat weights — grading + trash gate (bonus ≤2 / curse ≥9 → trash) | Static |

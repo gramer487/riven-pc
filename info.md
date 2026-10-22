@@ -98,6 +98,7 @@ riven pc/
 
 #### `grading.py` — Grade Calculator
 - **Class**: `GradeCalculator` — loads dispo.json at init
+- **Dispositions (2026-10-22 patch)**: every weapon is 1.2 — `DISPOSITIONS_FLATTENED` overrides all sources (dispo.json values + the live export overlay) with `RIVEN_DISPOSITION = 1.2`; flip the flag when dispositions diverge again
 - **Grades normalize stats** across weapons and dispositions:
   ```
   normalized = raw_value × 9.0 / (rank + 1)    # for rank != 8
@@ -109,7 +110,7 @@ riven pc/
 - **Used by**: the grades embed in `/appraise` and `/gradeimage`, and the legacy pricing feature pipeline (main branch)
 
 #### `underframe.py` — underframe.site Data
-- **Fetches**: `https://www.underframe.site/api/data` (weapons, mods, dispositions, trusted builds, riven stat tables) → `data/underframe_data.json`, 24h TTL, `force_refresh` on sim-asset version change
+- **Fetches**: `https://www.underframe.site/api/data` (weapons, mods, trusted builds, riven stat tables) → `data/underframe_data.json`, 24h TTL, `force_refresh` on sim-asset version change
 - **Build lookup** (`get_trusted_builds`): exact `itemName` match first, then builds whose item shares the **riven core** (family builds, e.g. Sobek riven → Kuva Sobek build); bundle order preserved. **Ninjase fallback (2026-10-05)**: when the community has no builds, cached imports from `data/builds.db` serve the same exact-then-family ordering, by overframe score. Reads are mtime-cached, so a re-import is picked up without a bot restart.
 - **`get_default_build`**: first trusted build (bundle order — deliberate, per user decision)
 - **`get_heuristic_build`**: generates a meta-template from weapon stats — **present but no longer used by the bot** (community builds only)
@@ -128,7 +129,7 @@ riven pc/
 - **`ensure_assets(force=False)`**: downloads `script.js`, `dps_calculator.js`, `dps_calculator.wasm` from the site's `/static/`, keyed by `/api/version` — `*.tmp` + `os.replace`, stale assets stay usable on fetch failure, cold cache with no assets raises a friendly `RuntimeError`; version change also refreshes `underframe_data.json`
 - **`run_sim(request, timeout=120)`**: Node subprocess, JSON on stdin/stdout; non-zero exit / bad stdout / timeout → `SimError(stage, detail)`
 - **`appraise(weapon, ocr_result, *, samples, build=None, fire_mode=None)`**: THE single entry point for the bot. Builds the riven, scenarios, and request; returns `{ok, build_title, build_source, riven_type, fire_mode, fire_modes, scenarios, warnings, missing_mods, timing_ms}` or `{ok: False, reason: no_build|no_stats|sim_error, detail}`. `fire_mode` names the fire mode to sim ("Slam Attack", "Incarnon Form", …) — the runner returns the weapon's available `fireModes` so the bot can offer a Fire Mode dropdown.
-- **`build_riven_mod(weapon, ocr_result)`** → (riven | None, warnings): OCR api_name → site riven-stat name via `STAT_NAME_MAP`; `_stored_value` converts card values to site fractions; disposition from the **OCR'd weapon**, rank = `mod_rank` or 8; unknown/unreadable stats → warning + drop; None when nothing survives
+- **`build_riven_mod(weapon, ocr_result)`** → (riven | None, warnings): OCR api_name → site riven-stat name via `STAT_NAME_MAP`; `_stored_value` converts card values to site fractions; disposition is the patched constant 1.2 (2026-10-22 flatten — mirrors the site's `RIVEN_DEFAULT_DISPOSITION`), rank = `mod_rank` or 8; unknown/unreadable stats → warning + drop; None when nothing survives
 - **Incarnon default (2026-09-28)**: sends `request["fireMode"] = "Incarnon Form"` when `build["incarnon"]["evolution_1_active"]` — the runner falls back gracefully if the weapon lacks that mode
 - **Fire-mode dropdown (2026-10-01)**: an explicit `fire_mode` wins over the incarnon default. The runner validates it against the weapon's `mode_name` list, warns + falls back if unknown, and returns `fireMode`/`fireModes` in the response. The stance-combo selection was moved into `runVariant` so it follows the actual mode — a Slam Attack run pairs with the stance's Slam combo (verified: Magistar Normal Attack 35.8k → Slam Attack 216.1k baseline).
 

@@ -18,6 +18,13 @@ DATA_DIR = PROJECT_DIR / "data"
 DISPO_FILE = DATA_DIR / "dispo.json"
 ALIASES_FILE = DATA_DIR / "stat_aliases.json"
 
+# 2026-10-22 patch: DE flattened every weapon's riven disposition to 1.2.
+# underframe.site hardcodes the same default (RIVEN_DEFAULT_DISPOSITION in
+# its script.js) and the public export still ships pre-patch per-weapon
+# values, so per-weapon dispositions are ignored until they diverge again.
+DISPOSITIONS_FLATTENED = True
+RIVEN_DISPOSITION = 1.2
+
 # ── Grade ranges: (letter, lower_bound, upper_bound) ─────────────────────────
 GRADE_RANGES: List[Tuple[str, float, float]] = [
     ("S", 9.5, math.inf),
@@ -334,6 +341,13 @@ class GradeCalculator:
         if aliases_path is None:
             aliases_path = ALIASES_FILE
         self._dispo_data = self._load_json(dispo_path)
+        if DISPOSITIONS_FLATTENED:
+            # Overwrite every variant's dispo so the index, kitgun pairing,
+            # and riven-variant scoring all agree with the patched value.
+            for entry in self._dispo_data.values():
+                entry["variants"] = {
+                    name: RIVEN_DISPOSITION for name in entry.get("variants", {})
+                }
         self._dispo_index: Dict[str, Tuple[str, str, float]] = self._build_index()
         self._stat_aliases: Dict[str, str] = self._load_aliases(aliases_path)
 
@@ -369,20 +383,23 @@ class GradeCalculator:
                     extra[base_key] = (family, wtype, dispo)
         index.update(extra)
 
-        # Overlay live disposition values from ExportWeapons.json
-        try:
+        # Overlay live disposition values from ExportWeapons.json.
+        # Skipped while dispositions are flattened — the export lags the
+        # patch and would re-introduce stale per-weapon values.
+        if not DISPOSITIONS_FLATTENED:
             try:
-                from dispo_fetcher import get_live_dispositions  # noqa: F811
-            except ModuleNotFoundError:
-                from src.dispo_fetcher import get_live_dispositions  # noqa: F811
-            live = get_live_dispositions()
-            for live_name, live_val in live.items():
-                live_key = _to_snake(live_name)
-                if live_key in index:
-                    family, wtype, _old = index[live_key]
-                    index[live_key] = (family, wtype, live_val)
-        except Exception:
-            pass
+                try:
+                    from dispo_fetcher import get_live_dispositions  # noqa: F811
+                except ModuleNotFoundError:
+                    from src.dispo_fetcher import get_live_dispositions  # noqa: F811
+                live = get_live_dispositions()
+                for live_name, live_val in live.items():
+                    live_key = _to_snake(live_name)
+                    if live_key in index:
+                        family, wtype, _old = index[live_key]
+                        index[live_key] = (family, wtype, live_val)
+            except Exception:
+                pass
 
         return index
 
