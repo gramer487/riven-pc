@@ -14,6 +14,8 @@ data/test_marketbot.parquet
 # ── Runtime generated ──
 data/user_collected.db
 data/trash_cache.json
+data/stats.json
+data/stats_salt.txt
 
 # ── Live disposition caches ──
 data/export_weapons_cache.json

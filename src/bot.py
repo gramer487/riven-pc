@@ -13,6 +13,9 @@ import os
 import io
 import json
 import asyncio
+import hashlib
+import hmac
+import secrets
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -51,6 +54,40 @@ def _is_builder(interaction: discord.Interaction) -> bool:
 
 
 DATA_DIR = Path(__file__).parent.parent / "data"
+
+STATS_FILE = DATA_DIR / "stats.json"
+STATS_SALT_FILE = DATA_DIR / "stats_salt.txt"
+
+
+def _stats_salt() -> bytes:
+    """Load the /stats hashing salt, generating it on first run."""
+    try:
+        return STATS_SALT_FILE.read_bytes()
+    except OSError:
+        salt = secrets.token_bytes(32)
+        STATS_SALT_FILE.write_bytes(salt)
+        return salt
+
+
+def _load_stats() -> tuple[set[str], int]:
+    """Persisted stats: (salted user hashes, rivens appraised)."""
+    try:
+        with open(STATS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return set(data.get("user_hashes", [])), int(data.get("rivens_appraised", 0))
+    except (OSError, ValueError, TypeError):
+        return set(), 0
+
+
+def _save_stats(users: set[str], appraised: int) -> None:
+    """Write stats atomically; a failed write must never break an appraisal."""
+    tmp = STATS_FILE.with_name(STATS_FILE.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"rivens_appraised": appraised, "user_hashes": sorted(users)}, f)
+        os.replace(tmp, STATS_FILE)
+    except OSError as e:
+        print(f"  stats write warning: {e}")
 
 # /bis and /devbis are registered only in this guild for now (bis.json is
 # still mostly empty — flip /bis global again once it's filled). /devbis's
@@ -792,9 +829,10 @@ def main():
     bot = discord.Client(intents=intents)
     tree = app_commands.CommandTree(bot)
 
-    # In-memory usage stats — counts live here only; user IDs never persist
-    stats_users: set = set()
-    stats_appraised = 0
+    # Usage stats — persisted in data/stats.json; user IDs only as salted
+    # HMACs, so counts survive restarts without storing raw IDs.
+    stats_users, stats_appraised = _load_stats()
+    stats_salt = _stats_salt()
 
     # Pre-download OCR model in background
     print("Pre-loading OCR model...")
@@ -1069,9 +1107,12 @@ def main():
             await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
             return
 
-        # Every OCR'd riven counts as appraised (in-memory only, never persisted)
-        stats_users.add(str(interaction.user.id))
+        # Every OCR'd riven counts as appraised (user ID kept only as an HMAC)
+        stats_users.add(
+            hmac.new(stats_salt, str(interaction.user.id).encode(), hashlib.sha256).hexdigest()
+        )
         stats_appraised += 1
+        _save_stats(stats_users, stats_appraised)
 
         weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
 

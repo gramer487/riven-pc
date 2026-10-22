@@ -231,6 +231,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `data/builds.db` | Imported Ninjase builds per uncovered weapon (`imported_builds` — build_json, source_url, score) | Committed — no TTL, refreshed by the manual sweep `python src/overframe.py --import` |
 | `data/bis.json` | Community best-in-slot rolls per weapon (best combo, negative, replacement, note) — `/bis` | Gitignored — lives on the server, edited live by `/devbis` |
 | `data/dispo.json` | Weapon dispositions — ignored while `DISPOSITIONS_FLATTENED` (all 1.2, 2026-10-22 patch) | Manual update |
+| `data/stats.json` | Persisted `/stats` counters — rivens appraised + salted user-ID HMACs (salt in `stats_salt.txt` beside it) | Runtime (gitignored) |
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
 | `data/stat_weights.json` | Per-stat weights — grading + trash gate (bonus ≤2 / curse ≥9 → trash) | Static |
@@ -253,7 +254,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
 | `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes from weapons.json); temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is filled |
 | `/devbis <weapon> <update\|create> <first> <negative> <replacement> [note] [second]` | Slash | Builder-only (`BUILDERUID`) — writes `data/bis.json` entries directly; guild-scoped to `BIS_GUILD_ID`, admin-only there |
-| `/stats [invisible]` | Slash | Owner-only in-memory usage stats — unique users + rivens appraised (resets on restart) |
+| `/stats [invisible]` | Slash | Owner-only usage stats — unique users + rivens appraised; persisted in `data/stats.json` (user IDs as salted HMACs only) |
 | `Price Check Riven` | Context menu | Right-click riven screenshot → OCR readout embed |
 
 All commands default `invisible=True` (ephemeral). All commands are open to everyone; `/stats` is owner-only (`OWNERUID` from `.env`).

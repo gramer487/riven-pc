@@ -56,7 +56,7 @@ Best-in-slot riven roll from `data/bis.json` (community data): the best combinat
 
 ### `/stats [invisible]`
 
-Owner-only usage stats: unique users and how many rivens have been appraised (in-memory — resets on restart, nothing stored).
+Owner-only usage stats: unique users and rivens appraised. Counts persist in `data/stats.json` (gitignored) across restarts; user IDs are stored only as salted HMAC-SHA256 hashes — never raw (salt in `data/stats_salt.txt`, generated on first run).
 
 ### Context Menu: "Price Check Riven"
 
