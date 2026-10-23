@@ -580,10 +580,19 @@ class BuildImportModal(discord.ui.Modal, title="Import custom build"):
             return
         view.current_build = build
         view.build_image_url = attachment.url
+        view.current_sim = sim
         view.fire_mode = sim.get("fire_mode") or view.fire_mode
+        # The imported build may be the first sim with conditionals — add the
+        # toggle the view was built without.
+        if not view.has_no_cond_button and any(
+            s.get("noConditionals") for s in (sim or {}).get("scenarios") or []
+        ):
+            view.add_item(NoConditionalsButton(view))
+            view.has_no_cond_button = True
         embed = _build_appraise_embed(view.ocr_result, sim, image_url=view.image_url,
                                       show_warnings=view.dev,
-                                      build_image_url=view.build_image_url)
+                                      build_image_url=view.build_image_url,
+                                      show_no_conditionals=view.show_no_conditionals)
         await self.origin.edit_original_response(embed=embed, view=view)
         await interaction.edit_original_response(content="Build imported.")
 
@@ -600,6 +609,27 @@ class ImportBuildButton(discord.ui.Button):
         await interaction.response.send_modal(modal)
 
 
+class NoConditionalsButton(discord.ui.Button):
+    """Swaps the embed between the conditionals and no-conditionals verdicts."""
+
+    def __init__(self, view: "BuildSelectView"):
+        super().__init__(label="Show non conditional verdict",
+                         style=discord.ButtonStyle.secondary)
+        self.view_ref = view
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view_ref
+        view.show_no_conditionals = not view.show_no_conditionals
+        self.label = ("Show conditional verdict" if view.show_no_conditionals
+                      else "Show non conditional verdict")
+        embed = _build_appraise_embed(
+            view.ocr_result, view.current_sim, image_url=view.image_url,
+            show_warnings=view.dev, build_image_url=view.build_image_url,
+            show_no_conditionals=view.show_no_conditionals,
+        )
+        await interaction.response.edit_message(embed=embed, view=view)
+
+
 class BuildSelectView(discord.ui.View):
     """Dropdown of the weapon's builds on the /appraise embed.
 
@@ -611,7 +641,8 @@ class BuildSelectView(discord.ui.View):
                  current_index: int, image_url: str = None,
                  extra_button: discord.ui.Button = None, dev: bool = False,
                  fire_modes: list = None, fire_mode: str = None,
-                 current_build: dict = None, build_image_url: str = None):
+                 current_build: dict = None, build_image_url: str = None,
+                 current_sim: dict = None):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
@@ -622,6 +653,9 @@ class BuildSelectView(discord.ui.View):
         self.build_image_url = build_image_url
         self.image_url = image_url
         self.dev = dev
+        self.current_sim = current_sim
+        self.show_no_conditionals = False
+        self.has_no_cond_button = False
         self.fire_modes = list(fire_modes or [])
         self.fire_mode = fire_mode or (self.fire_modes[0] if self.fire_modes else None)
         if len(builds) >= 2:
@@ -642,6 +676,9 @@ class BuildSelectView(discord.ui.View):
             self.add_item(extra_button)
         if self.weapon:
             self.add_item(ImportBuildButton())
+        if any(s.get("noConditionals") for s in (current_sim or {}).get("scenarios") or []):
+            self.add_item(NoConditionalsButton(self))
+            self.has_no_cond_button = True
 
     def _options(self) -> list:
         return [
@@ -673,11 +710,13 @@ class BuildSelectView(discord.ui.View):
         self.current_index = index
         self.current_build = self.builds[index]
         self.build_image_url = None  # a listed build has no screenshot of its own
+        self.current_sim = sim
         self.select.placeholder = f"Build: {_build_title(self.builds[index], self.weapon)}"[:150]
         self.select.options = self._options()
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
                                       show_warnings=self.dev,
-                                      build_image_url=self.build_image_url)
+                                      build_image_url=self.build_image_url,
+                                      show_no_conditionals=self.show_no_conditionals)
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_fire_select(self, interaction: discord.Interaction):
@@ -689,9 +728,11 @@ class BuildSelectView(discord.ui.View):
         )
         self.fire_select.placeholder = f"Fire Mode: {self.fire_mode}"[:150]
         self.fire_select.options = self._fire_options()
+        self.current_sim = sim
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
                                       show_warnings=self.dev,
-                                      build_image_url=self.build_image_url)
+                                      build_image_url=self.build_image_url,
+                                      show_no_conditionals=self.show_no_conditionals)
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_timeout(self):
@@ -715,11 +756,13 @@ def _best_slot_value(baseline: dict, best: dict | None) -> str:
 
 def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = None,
                           show_warnings: bool = True,
-                          build_image_url: str = None) -> discord.Embed:
+                          build_image_url: str = None,
+                          show_no_conditionals: bool = False) -> discord.Embed:
     """Build the /appraise embed: riven image, build title, grades, best slot.
 
     `image_url` is the riven screenshot (thumbnail); `build_image_url` is the
     imported build screenshot, shown as the embed's large image.
+    `show_no_conditionals` picks which of the two verdict passes to show.
     """
     if "error" in ocr_result:
         return discord.Embed(
@@ -790,16 +833,19 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
                 f" — {scenario.get('label') or scenario.get('faction')}"
                 if len(sim["scenarios"]) > 1 else ""
             )
-            embed.add_field(
-                name=f"Best slot (conditionals){label}",
-                value=_best_slot_value(scenario.get("baseline"), scenario.get("best")),
-                inline=False,
-            )
-            no_cond = scenario.get("noConditionals")
+            # One verdict field per scenario: conditionals by default, the
+            # no-conditionals pass when the view's button is toggled on.
+            no_cond = scenario.get("noConditionals") if show_no_conditionals else None
             if no_cond:
                 embed.add_field(
                     name=f"Best slot (no conditionals){label}",
                     value=_best_slot_value(no_cond.get("baseline"), no_cond.get("best")),
+                    inline=False,
+                )
+            else:
+                embed.add_field(
+                    name=f"Best slot (conditionals){label}",
+                    value=_best_slot_value(scenario.get("baseline"), scenario.get("best")),
                     inline=False,
                 )
     elif sim is not None:
@@ -916,7 +962,8 @@ class TrashNoteView(discord.ui.View):
         fire_mode = (sim or {}).get("fire_mode")
         view = BuildSelectView(self.weapon, self.ocr_result, builds, 0,
                                self.image_url, extra_button=back, dev=self.dev,
-                               fire_modes=fire_modes, fire_mode=fire_mode)
+                               fire_modes=fire_modes, fire_mode=fire_mode,
+                               current_sim=sim)
         await interaction.edit_original_response(embed=embed, view=view)
 
 
@@ -1303,7 +1350,7 @@ def main():
         view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
                                dev=dev is not None, fire_modes=fire_modes,
                                fire_mode=fire_mode, current_build=custom_build,
-                               build_image_url=build_image_url)
+                               build_image_url=build_image_url, current_sim=sim)
         await interaction.edit_original_response(embed=embed, view=view)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────

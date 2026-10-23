@@ -180,11 +180,23 @@ const COMPUTE_SRC = `
         const riven = req.riven ? JSON.parse(JSON.stringify(req.riven)) : null;
         const warnings = [];
 
-        // ---- scenarios: default Grineer dummy + one per faction stat on the riven ----
+        // ---- scenarios: default Grineer dummy + one per faction the riven's
+        // stats or the build's faction mods care about. A faction bonus is worth
+        // nothing against other factions, so a Grineer-only source also gets a
+        // Corpus run — the default Grineer dummy is the matching one. ----
         const FACTION_STAT_PREFIX = 'Damage vs.';
         const factionFromStatName = (name) => {
             if (typeof name !== 'string' || !name.startsWith(FACTION_STAT_PREFIX)) return null;
             return name.slice(FACTION_STAT_PREFIX.length).trim();
+        };
+        // Bane/Cleanse/Expel/Smite mods: the catalogue marks them with a
+        // GAMEPLAY_FACTION_DAMAGE stat; the faction is in the description.
+        const factionFromModName = (name) => {
+            const mod = AppState.modMap.get(name);
+            if (!mod || !Array.isArray(mod.Stats)) return null;
+            if (!mod.Stats.some(s => s && s.UpgradeType === 'GAMEPLAY_FACTION_DAMAGE')) return null;
+            const match = /Damage to (.+)$/i.exec(String(mod.Description || ''));
+            return match ? match[1].trim() : null;
         };
         const findPresetForFaction = (normFaction) => {
             const entries = Array.isArray(AppState.dummyPresets) ? AppState.dummyPresets : Object.entries(AppState.dummyPresets || {});
@@ -222,14 +234,24 @@ const COMPUTE_SRC = `
             label: 'Default Grineer Dummy', faction: 'Grineer', presetName: null,
             enemyConfig: defaultEnemyConfig
         });
-        if (riven && Array.isArray(riven.stats)) {
-            const seenFactions = new Set(['grineer']);
-            for (const stat of riven.stats) {
-                const faction = factionFromStatName(stat.name);
-                if (!faction) continue;
+        {
+            const factionNames = new Map(); // normalized -> display name, discovery order
+            const addFaction = (faction) => {
+                if (!faction) return;
                 const norm = String(normalizeEnemyFaction(faction) || '').toLowerCase();
-                if (seenFactions.has(norm)) continue;
-                seenFactions.add(norm);
+                if (norm && !factionNames.has(norm)) factionNames.set(norm, faction);
+            };
+            if (riven && Array.isArray(riven.stats)) {
+                for (const stat of riven.stats) addFaction(factionFromStatName(stat.name));
+            }
+            for (const mod of Array.isArray(build.mods) ? build.mods : []) {
+                if (!mod || !mod.name || mod.isRiven) continue;
+                addFaction(factionFromModName(mod.name));
+            }
+            if (factionNames.size === 1 && factionNames.has('grineer')) addFaction('Corpus');
+
+            for (const [norm, faction] of factionNames) {
+                if (norm === 'grineer') continue; // the default scenario covers it
                 const found = findPresetForFaction(norm);
                 if (!found) {
                     warnings.push('No enemy preset for faction "' + faction + '" — scenario skipped.');

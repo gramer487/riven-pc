@@ -131,8 +131,10 @@ appraise(weapon, ocr_result, build)
   │    percent stats ÷100, faction x1.32 → v−1,
   │    disposition is the patched constant 1.2 (2026-10-22 flatten)
   │
-  ├─ scenarios: default Grineer dummy, + one per distinct
-  │    faction stat on the riven (site preset scaled to SP lvl 145)
+  ├─ scenarios: default Grineer dummy, + one per distinct faction
+  │    named by the riven's faction stats or the build's faction
+  │    mods (site preset scaled to SP lvl 145); a Grineer-only
+  │    source also gets a Corpus preset (non-matching dummy)
   │
   ├─ request["fireMode"] = "Incarnon Form" when the build's
   │    incarnon evolution_1_active
@@ -188,9 +190,9 @@ Right-click image → OCR (same executor) → OCR readout embed (`_build_ocr_emb
 
 The wasm input carries a large static `appState` (weapon/mod/stance tables). The runner uploads the blank static state once (`cache_app_state` token) and every variant sends only its conditionalStats + the token reference — ~9.4KB instead of ~60KB per call, ~4× faster.
 
-### 4. Two conditional answers per scenario
+### 4. Two conditional passes per scenario, one verdict shown
 
-Community builds store `activeConditionals` at max stacks. "Off" must be explicit — `getStatsForBuild` auto-activates any build conditional missing from `activeConditionals` — so the runner forces `{isActive: false, stacks: 0, auto: false}` for every conditional (the `auto: false` also stops incarnon defaults from reasserting). Each scenario reports both passes.
+Community builds store `activeConditionals` at max stacks. "Off" must be explicit — `getStatsForBuild` auto-activates any build conditional missing from `activeConditionals` — so the runner forces `{isActive: false, stacks: 0, auto: false}` for every conditional (the `auto: false` also stops incarnon defaults from reasserting). Each scenario reports both passes; the embed shows the conditionals one and a **Show non conditional verdict** button swaps every field to the other pass.
 
 ### 5. Incarnon builds sim Incarnon Form
 
@@ -208,9 +210,9 @@ The generated/heuristic fallback build was removed (2026-09-28): verdicts are on
 
 The site stores riven stats as `signed_fraction / (disposition × (rank+1)/9)` — not card values. Conversion: percent stats ÷100, non-percent as-is, faction stats x1.32 → v−1 (or ÷100 when ≥3). **Flattened dispositions (2026-10-22 patch):** every weapon's riven disposition is now 1.2 — DE flattened the whole table, and underframe.site hardcodes the same value (`RIVEN_DEFAULT_DISPOSITION` in its script.js) and no longer ships a per-weapon map. The bot mirrors the constant in both the sim and grading (`DISPOSITIONS_FLATTENED` / `RIVEN_DISPOSITION` in grading.py); per-weapon sources (dispo.json, the public export overlay) are ignored until dispositions diverge again.
 
-### 9. Faction rivens get per-faction scenarios
+### 9. Faction bonuses get per-faction scenarios
 
-`Damage vs. Corpus` contributes zero vs the Grineer dummy. Faction rivens run the default Grineer scenario plus one per distinct faction stat, each on the site's own preset scaled to SP level 145 — the verdict field names the scenario.
+`Damage vs. Corpus` contributes zero vs the Grineer dummy — the same is true for a Bane/Cleanse/Expel/Smite mod. Scenarios cover every faction named by a `Damage vs.` riven stat **or** by a build faction mod (detected via the catalogue's `GAMEPLAY_FACTION_DAMAGE` stat), each on the site's own preset scaled to SP level 145. The default Grineer dummy covers Grineer; when Grineer is the only source, a Corpus preset is added as the non-matching dummy — the field names the scenario.
 
 ### 10. Trash gate before grades
 

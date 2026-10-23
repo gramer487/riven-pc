@@ -82,7 +82,7 @@ riven pc/
   - `/devbis <weapon> <update|create> <first> <negative> <replacement> [note] [second]` (2026-10-17) — builder-only (`_is_builder`: `BUILDERUID` from .env, owner always allowed; fails closed). Registered only in `BIS_GUILD_ID` (guild-scoped) and admin-only there — discord.py 2.7's `tree.command` has no `default_member_permissions`, so `_restrict_devbis` PATCHes it via the API after sync (non-fatal). `on_ready` syncs the guild explicitly — bare `tree.sync()` only syncs global commands in this discord.py. Writes `data/bis.json` directly: `update` requires the entry to exist, `create` requires it not to (typo guard), exact name only (no family fallback — variant rows are created explicitly). A `second` combination stores `best_in_slot` as a two-line list. `/bis` caches are refreshed on write.
   - `/stats [invisible]` — owner-only usage stats: unique users + rivens appraised, persisted in `data/stats.json` (2026-10-22 — survives restarts; user IDs only as salted HMACs, salt in `data/stats_salt.txt`, both gitignored).
 - **Context menu**: "Price Check Riven" — right-click image → OCR → `_build_ocr_embed` readout.
-- **Embeds**: `_build_grade_embed` (grades only), `_build_appraise_embed` (title = build name, hyperlinked to its underframe.site page when the sim returns a `build_url`, description = weapon • MR • rank • rolls, "Grades" field, per-scenario "Best slot (conditionals)" / "Best slot (no conditionals)" fields via `_best_slot_value` — the fire-mode name is appended when the sim reports one). Family builds add "• family build: Kuva Sobek".
+- **Embeds**: `_build_grade_embed` (grades only), `_build_appraise_embed` (title = build name, hyperlinked to its underframe.site page when the sim returns a `build_url`, description = weapon • MR • rank • rolls, "Grades" field, per-scenario "Best slot (conditionals)" fields via `_best_slot_value` — the fire-mode name is appended when the sim reports one). A **Show non conditional verdict** button (`NoConditionalsButton`) swaps every field to the "Best slot (no conditionals)" pass and back. Family builds add "• family build: Kuva Sobek".
 - **Grade computation** (`_compute_grade_letters`): rank = `mod_rank` or 8, **never `mr`** (mr is the MR requirement, not the riven rank).
 
 #### `ocr.py` — Riven Screenshot OCR
@@ -186,11 +186,11 @@ Right-click image → OCR → OCR readout embed
 - **Run the site's own pipeline** — no Python reimplementation of Warframe math; the 46K-line script.js is executed headlessly. Verdicts are byte-identical to the site by construction.
 - **Paired seeded sampling** — 20 samples per variant with identical seeds across variants; deltas are paired differences, immune to per-variant noise. Fixed `seedBase` → identical results across runs.
 - **Static app-state cache** — the wasm input's static state is uploaded once; variants send ~9.4KB instead of ~60KB, ~4× faster.
-- **Two conditional answers** — community builds store max-stack conditionals; the "no conditionals" pass must force `{isActive: false, stacks: 0, auto: false}` explicitly (auto-activation + incarnon defaults would otherwise reassert).
+- **Two conditional passes** — community builds store max-stack conditionals; the "no conditionals" pass must force `{isActive: false, stacks: 0, auto: false}` explicitly (auto-activation + incarnon defaults would otherwise reassert). The embed shows one pass at a time, toggled by a button.
 - **Incarnon Form for incarnon builds** — the site's fire-mode dropdown has no DOM headlessly; the bot picks Incarnon Form when the build's incarnon is active, matching the number underframe.site displays.
 - **External buffs synced** — External Serration / Nourish / primed statuses are read from AppState by the site; the runner mirrors the site's build-load sync.
 - **Community builds only** — no generated builds; no build → sim skipped with a clear message.
-- **Faction scenarios** — faction stats are zero vs other factions; per-faction scenarios on the site's own presets.
+- **Faction scenarios** — faction stats and build faction mods are zero vs other factions; per-faction scenarios on the site's own presets, plus a Corpus preset when Grineer is the only source.
 - **No user data stored** — usage stats are in-memory only (reset on restart); no user IDs are written to disk anywhere.
 
 ---
