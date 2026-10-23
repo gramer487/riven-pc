@@ -579,9 +579,11 @@ class BuildImportModal(discord.ui.Modal, title="Import custom build"):
             await interaction.edit_original_response(content=f"Import failed: {e}")
             return
         view.current_build = build
+        view.build_image_url = attachment.url
         view.fire_mode = sim.get("fire_mode") or view.fire_mode
         embed = _build_appraise_embed(view.ocr_result, sim, image_url=view.image_url,
-                                      show_warnings=view.dev)
+                                      show_warnings=view.dev,
+                                      build_image_url=view.build_image_url)
         await self.origin.edit_original_response(embed=embed, view=view)
         await interaction.edit_original_response(content="Build imported.")
 
@@ -608,13 +610,16 @@ class BuildSelectView(discord.ui.View):
     def __init__(self, weapon: str, ocr_result: dict, builds: list,
                  current_index: int, image_url: str = None,
                  extra_button: discord.ui.Button = None, dev: bool = False,
-                 fire_modes: list = None, fire_mode: str = None):
+                 fire_modes: list = None, fire_mode: str = None,
+                 current_build: dict = None, build_image_url: str = None):
         super().__init__(timeout=300)
         self.weapon = weapon
         self.ocr_result = ocr_result
         self.builds = builds
         self.current_index = current_index
-        self.current_build = builds[current_index] if builds else None
+        # An imported build has no dropdown entry, so it is passed in directly.
+        self.current_build = builds[current_index] if builds else current_build
+        self.build_image_url = build_image_url
         self.image_url = image_url
         self.dev = dev
         self.fire_modes = list(fire_modes or [])
@@ -667,10 +672,12 @@ class BuildSelectView(discord.ui.View):
         )
         self.current_index = index
         self.current_build = self.builds[index]
+        self.build_image_url = None  # a listed build has no screenshot of its own
         self.select.placeholder = f"Build: {_build_title(self.builds[index], self.weapon)}"[:150]
         self.select.options = self._options()
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
-                                      show_warnings=self.dev)
+                                      show_warnings=self.dev,
+                                      build_image_url=self.build_image_url)
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_fire_select(self, interaction: discord.Interaction):
@@ -683,7 +690,8 @@ class BuildSelectView(discord.ui.View):
         self.fire_select.placeholder = f"Fire Mode: {self.fire_mode}"[:150]
         self.fire_select.options = self._fire_options()
         embed = _build_appraise_embed(self.ocr_result, sim, image_url=self.image_url,
-                                      show_warnings=self.dev)
+                                      show_warnings=self.dev,
+                                      build_image_url=self.build_image_url)
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_timeout(self):
@@ -706,8 +714,13 @@ def _best_slot_value(baseline: dict, best: dict | None) -> str:
 
 
 def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = None,
-                          show_warnings: bool = True) -> discord.Embed:
-    """Build the /appraise embed: riven image, build title, grades, best slot."""
+                          show_warnings: bool = True,
+                          build_image_url: str = None) -> discord.Embed:
+    """Build the /appraise embed: riven image, build title, grades, best slot.
+
+    `image_url` is the riven screenshot (thumbnail); `build_image_url` is the
+    imported build screenshot, shown as the embed's large image.
+    """
     if "error" in ocr_result:
         return discord.Embed(
             title="OCR Failed",
@@ -760,6 +773,8 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
 
     if image_url:
         embed.set_thumbnail(url=image_url)
+    if build_image_url:
+        embed.set_image(url=build_image_url)
 
     stat_lines = _build_stat_lines(pos_entries, neg_entry, grade_lookup)
     if stat_lines:
@@ -1279,13 +1294,16 @@ def main():
                     _sim_executor, _appraise_setup, weapon, ocr_result,
                 )
 
+        build_image_url = custombuild.url if custom_build is not None else None
         embed = _build_appraise_embed(ocr_result, sim, image_url=image_url,
-                                      show_warnings=dev is not None)
+                                      show_warnings=dev is not None,
+                                      build_image_url=build_image_url)
         fire_modes = (sim or {}).get("fire_modes") or []
         fire_mode = (sim or {}).get("fire_mode")
         view = BuildSelectView(weapon, ocr_result, builds, 0, image_url,
                                dev=dev is not None, fire_modes=fire_modes,
-                               fire_mode=fire_mode)
+                               fire_mode=fire_mode, current_build=custom_build,
+                               build_image_url=build_image_url)
         await interaction.edit_original_response(embed=embed, view=view)
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────
