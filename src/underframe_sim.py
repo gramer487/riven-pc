@@ -113,6 +113,7 @@ STAT_NAME_MAP = {
     "combo_duration": "Combo Duration",
     "initial_combo": "Initial Combo",
     "heavy_attack_efficiency": "Heavy Attack Efficiency",
+    "heavy_attack_windup_speed": "Heavy Attack Windup Speed",
     "chance_to_gain_extra_combo_count": "AdditionalCombo CountChance",
     "finisher_damage": "FinisherDamage",
 }

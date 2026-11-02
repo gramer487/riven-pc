@@ -368,6 +368,14 @@ def prefer_last_leading_stat_value(text: str) -> str:
     return f"{stripped[last.start():last.end()]}{stripped[position:]}".strip()
 
 
+# A locked stat's padlock icon OCRs as a short leading glyph in front of
+# the sign: "0+140.5% Heavy Attack". The glyph varies by engine ("0", "8",
+# "@", ...), so match any leading fragment up to 3 chars before a signed
+# value. Left in place it hides the sign and the line no longer reads as
+# a stat line, so a wrapped name below it ("Wind Up Speed") never merges.
+LOCK_ICON_PREFIX_RE = re.compile(r"^.{0,3}?(?=[+-]\s*\d)")
+
+
 def merge_wrapped_stat_lines(texts: list) -> list:
     """Merge OCR text lines where a stat name was split across multiple boxes."""
     merged = []
@@ -377,6 +385,7 @@ def merge_wrapped_stat_lines(texts: list) -> list:
         if not line:
             i += 1
             continue
+        line = LOCK_ICON_PREFIX_RE.sub("", line)
 
         stat_match = STAT_LINE_RE.match(line)
         is_stat_line = bool(
@@ -429,7 +438,9 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                 # the adoption logic above will attach it there.
                 if j + 1 < len(texts):
                     following_match = STAT_LINE_RE.match(
-                        normalize_stat_text(texts[j + 1])
+                        LOCK_ICON_PREFIX_RE.sub(
+                            "", normalize_stat_text(texts[j + 1])
+                        )
                     )
                     if (
                         following_match
@@ -1189,6 +1200,8 @@ STAT_NAME_ALIASES = {
     "initial combo": "initial_combo",
     "combo duration": "combo_duration",
     "heavy attack": "heavy_attack_efficiency",
+    "heavy attack wind up speed": "heavy_attack_windup_speed",
+    "heavy attack windup speed": "heavy_attack_windup_speed",
     "impact": "impact_damage",
     "puncture": "puncture_damage",
     "slash": "slash_damage",
