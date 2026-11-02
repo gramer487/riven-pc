@@ -8,7 +8,7 @@
 
 A Discord bot that **grades Warframe riven mods from screenshots** and — for `/appraise` — **finds the best mod slot to swap the riven into, via DPS simulation**. The simulation runs **underframe.site's own JavaScript stat pipeline and WebAssembly combat engine** headlessly in a Node subprocess, so verdicts match the numbers the community sees on underframe.site.
 
-**One interface:** a Discord bot — `/appraise`, `/gradeimage`, `/stats`, plus a right-click context menu for OCR.
+**One interface:** a Discord bot — `/appraise`, `/bis`, `/devbis`, `/stats`, plus a right-click context menu for OCR.
 
 **History:** the project used to be an ML riven **price checker** (XGBoost, 1,544 trees, trained on ~76K listings). Riven pricing collapsed after the 2026-09-24 market crash (Iceblade update), and the bot pivoted to appraisal. The pricing modules still exist in `src/` (and fully on the `main` branch) but are **not wired into the bot** on this branch. See [logic.md](logic.md) for the retired algorithm.
 
@@ -77,7 +77,6 @@ riven pc/
 - **Authorization**: all commands are open to everyone. `/stats` is owner-only (`_is_owner` compares `interaction.user.id` to `OWNERUID` from .env; empty OWNERUID denies everyone). `/devbis` is builder-only (`_is_builder` — `BUILDERUID` from .env, owner always allowed; fails closed). Raw user IDs are never written to disk — `/stats` stores only salted HMAC-SHA256 hashes (`data/stats.json`).
 - **Commands**:
   - `/appraise <image|url> [invisible] [dev]` — **dev mode (2026-10-01):** optional password field compared to `DEVPASS` (.env); wrong/missing password → silent ephemeral "Permission denied." and nothing else runs. **Non-dev (default):** trash reasons name the stat plus a fix suggestion (no weights), and the embed shows no sim warnings. **Dev:** trash reasons carry weights + sim warnings shown (as before). Otherwise — OCR → **trash gate** (`detect_trash`: any bonus ≤2 / curse ≥9 on stat_weights, no negative stat, or 2 positives only (2p1n) unless the roll-guide CSV blesses the combo — reasons suggest fixes from the CSV's best stats (`+Ammo Maximum <- suggested stat: TOX`, `-Status Chance <- suggested negative: Z`, 2p1n → 3p1n) → "worth base value" note + cheapest WFM online price + `TrashNoteView`, grades/sim skipped) → grades embed immediately → sim in `_sim_executor` → `edit_original_response` with the final embed + `BuildSelectView` (dropdown when ≥2 builds, capped at 25). Dropdown select re-runs `underframe_sim.appraise` for the picked build and edits the same message. Revealing a trash riven attaches a "Back to Trash Verdict" button to the revealed view. Dev state threads through `TrashNoteView`/`BackToTrashButton`/`BuildSelectView` so reveal/dropdown/back all honor it. **Fire Mode dropdown (2026-10-01):** when the sim reports ≥2 `fire_modes`, the view also gets a Fire Mode select (default = the mode actually simmed); picking one re-runs the sim for the current build with `fire_mode` set — no per-weapon hardcoded exceptions (slam melees like Magistar just get picked from the dropdown). Build changes re-sim with the selected fire mode; the view works with the fire select alone (1 build, ≥2 modes).
-  - `/gradeimage <image|url> [invisible]` — OCR → grades embed only.
   - `/bis <weapon> [invisible]` (2026-10-17) — best-in-slot roll from `data/bis.json` (community data): Best Combination (some weapons have two — one per line), Negative, Replacement, Note; attribution in the embed's last field as a masked link to the profile (embeds render no mentions; footers render no markdown links): `data gathered from <@631020173972865034> / bestinslots`. The weapon field is required and autocompletes from `data/weapons.json` (438 displays). Matched by weapon family — a "Sobek" entry covers "Kuva Sobek" (same `_family_name` logic as trash_exceptions). Weapons with no entry get "No BiS data for this weapon yet." Temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is mostly filled, then global again.
   - `/devbis <weapon> <update|create> <first> <negative> <replacement> [note] [second]` (2026-10-17) — builder-only (`_is_builder`: `BUILDERUID` from .env, owner always allowed; fails closed). Registered only in `BIS_GUILD_ID` (guild-scoped) and admin-only there — discord.py 2.7's `tree.command` has no `default_member_permissions`, so `_restrict_devbis` PATCHes it via the API after sync (non-fatal). `on_ready` syncs the guild explicitly — bare `tree.sync()` only syncs global commands in this discord.py. Writes `data/bis.json` directly: `update` requires the entry to exist, `create` requires it not to (typo guard), exact name only (no family fallback — variant rows are created explicitly). A `second` combination stores `best_in_slot` as a two-line list. `/bis` caches are refreshed on write.
   - `/stats [invisible]` — owner-only usage stats: unique users + rivens appraised, persisted in `data/stats.json` (2026-10-22 — survives restarts; user IDs only as salted HMACs, salt in `data/stats_salt.txt`, both gitignored).
@@ -107,7 +106,7 @@ riven pc/
   grade_pct = (1.0 − |normalized| / expected) × 100   # negatives
   ```
 - **Grade letters**: S (≥9.5%), A+ (7.5-9.5%), A (5.5-7.5%), A- (3.5-5.5%), B+ (1.5-3.5%), B (−1.5 to 1.5%), B- (−3.5 to −1.5%), C+ (−5.5 to −3.5%), C (−7.5 to −5.5%), C- (−9.5 to −7.5%), F (< −9.5%)
-- **Used by**: the grades embed in `/appraise` and `/gradeimage`, and the legacy pricing feature pipeline (main branch)
+- **Used by**: the grades embed in `/appraise`, and the legacy pricing feature pipeline (main branch)
 
 #### `underframe.py` — underframe.site Data
 - **Fetches**: `https://www.underframe.site/api/data` (weapons, mods, trusted builds, riven stat tables) → `data/underframe_data.json`, 24h TTL, `force_refresh` on sim-asset version change
@@ -167,11 +166,6 @@ Discord attachment/URL → bytes → _executor:
       → build_riven_mod → scenarios → fireMode → run_sim(node sim_runner.js)
 → edit_original_response: appraise embed + BuildSelectView
   → dropdown select → appraise(…, build=picked) → edit again
-```
-
-### /gradeimage
-```
-Attachment/URL → OCR → grades embed. Done.
 ```
 
 ### Context menu

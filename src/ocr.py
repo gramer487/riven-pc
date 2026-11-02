@@ -407,7 +407,10 @@ def merge_wrapped_stat_lines(texts: list) -> list:
         if is_stat_line:
             j = i + 1
             merged_count = 0
-            while j < len(texts) and merged_count < 1:
+            # A name can be split into several boxes ("Ammo" + "Efficiency"
+            # below the value line); take up to three continuation fragments
+            # so multi-word names aren't cut to their first word.
+            while j < len(texts) and merged_count < 3:
                 next_line = normalize_stat_text(texts[j])
                 if not next_line:
                     j += 1
@@ -439,7 +442,17 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                             r"[A-Za-z]", following_match.group("name") or ""
                         )
                     ):
-                        break
+                        # Unless the fragment completes a known multi-word
+                        # name ("Ammo" + "Efficiency"): long stat names can
+                        # split into several boxes too, and the leftover
+                        # fragment would otherwise be adopted by the next
+                        # stat's value line.
+                        current_match = STAT_LINE_RE.match(line)
+                        current_name = (current_match.group("name") or "").strip()
+                        if not current_name or not _is_known_stat_name(
+                            f"{current_name} {next_line}"
+                        ):
+                            break
                 line = f"{line} {next_line}"
                 merged_count += 1
                 j += 1
@@ -1301,6 +1314,12 @@ def _resolve_stat_name(ocr_name: str) -> Optional[str]:
             return canonical
 
     return None
+
+
+def _is_known_stat_name(name: str) -> bool:
+    """True when `name` is an exact known stat display name or alias."""
+    cleaned = name.strip().lower()
+    return cleaned in STAT_NAME_ALIASES or cleaned in _get_stat_abbrev_map()
 
 
 def _pick_best_scenario(scenarios, merged_texts):

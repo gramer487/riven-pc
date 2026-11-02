@@ -46,10 +46,6 @@ The embed shows a field for every scenario: the default Grineer dummy, plus one 
 
 **Dev mode:** an optional `dev` field takes the developer password (`DEVPASS` in `.env`). Wrong password → "Permission denied." and nothing else. Non-dev output is cleaned up: trash reasons name the triggering stat only (no weights), and sim warnings are hidden. Dev mode shows both, as before.
 
-### `/gradeimage <image|url> [invisible]`
-
-OCR + grades only — no DPS sim. Fast, same grade letters as `/appraise`.
-
 ### `/bis <weapon> [invisible]`
 
 Best-in-slot riven roll from `data/bis.json` (community data): the best combination (some weapons have two — one per line), the best negative, the mod it replaces, and a note. The required `weapon` field autocompletes from `data/weapons.json`; entries match by weapon family (a "Sobek" entry covers "Kuva Sobek"), and weapons without data get a "No BiS data for this weapon yet." embed.
@@ -78,7 +74,7 @@ See [architecture.md](architecture.md) for system design, [info.md](info.md) for
 
 ```
 ├── src/
-│   ├── bot.py                    # Discord bot — /appraise, /gradeimage, /stats, context menu
+│   ├── bot.py                    # Discord bot — /appraise, /bis, /devbis, /stats, context menu
 │   ├── ocr.py                    # OCR parsing: preprocess → stats/rolls/MR extraction
 │   ├── ocr_engine.py             # OCR engine init: PaddleOCR v5 → RapidOCR → EasyOCR
 │   ├── grading.py                # GradeCalculator — dispo-aware stat grades

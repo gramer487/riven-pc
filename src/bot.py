@@ -3,7 +3,6 @@ Discord bot for the Riven Price Checker.
 
 Context menu: Right-click image → Apps → Price Check Riven (OCR-based)
 Slash command: /stats — show how many rivens have been submitted
-Slash command: /gradeimage — grade a riven from a screenshot (no price)
 Slash command: /appraise — grades + best mod slot via DPS simulation
 Slash command: /bis — best-in-slot riven roll for a weapon (community data)
 Slash command: /devbis — create/update best-in-slot data (BUILDERUID only)
@@ -1156,59 +1155,6 @@ def main():
             names = sorted(set(_load_bis_weapon_names())
                            | {k for k, v in bis.items() if _has_bis_data(v)})
         return _bis_choices(names, current)
-
-    # ── Slash command: /gradeimage ─────────────────────────────────────────
-
-    @tree.command(name="gradeimage", description="Grade a riven from a screenshot (no price)")
-    @app_commands.describe(
-        image="Paste a riven screenshot",
-        url="Or provide an image URL instead of pasting",
-        invisible="Only you can see the result (default: Yes)",
-    )
-    async def grade_image(
-        interaction: discord.Interaction,
-        image: discord.Attachment,
-        url: str = None,
-        invisible: bool = True,
-    ):
-        await interaction.response.defer(ephemeral=invisible, thinking=True)
-
-        # Get image bytes from attachment or URL
-        if image.content_type and image.content_type.startswith("image/"):
-            try:
-                image_bytes = await image.read()
-            except Exception as e:
-                await interaction.followup.send(f"Failed to read attachment: {e}", ephemeral=True)
-                return
-        elif url:
-            try:
-                resp = requests.get(url, timeout=15)
-                if resp.status_code != 200:
-                    await interaction.followup.send(
-                        f"Failed to download image: HTTP {resp.status_code}", ephemeral=True,
-                    )
-                    return
-                image_bytes = resp.content
-            except Exception as e:
-                await interaction.followup.send(f"Failed to download image: {e}", ephemeral=True)
-                return
-        else:
-            await interaction.followup.send(
-                "Please either paste an image or provide an image URL.", ephemeral=True,
-            )
-            return
-
-        # Run OCR in thread pool (grading is computed in the embed builder)
-        try:
-            ocr_result = await asyncio.get_event_loop().run_in_executor(
-                _executor, process_riven_image, image_bytes,
-            )
-        except Exception as e:
-            await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
-            return
-
-        embed, _ = _build_grade_embed(ocr_result, image_url=image.url)
-        await interaction.followup.send(embed=embed)
 
     # ── Slash command: /appraise ────────────────────────────────────────────
 

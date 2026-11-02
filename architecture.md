@@ -23,7 +23,7 @@ System design and data flow for the Riven Appraisal Bot.
               │              │             │
      ┌────────▼──────────────▼─────────────▼─────────┐
      │                bot.py                         │
-     │  /appraise · /gradeimage · /stats             │
+     │  /appraise · /bis · /devbis · /stats          │
      └──┬────────────────────────────┬───────────────┘
         │ grades embed (immediately) │ sim embed (edit_original_response)
         │                            │
@@ -166,10 +166,6 @@ appraise(weapon, ocr_result, build)
           noConditionals pass, missingMods, warnings
 ```
 
-### `/gradeimage` flow
-
-Same OCR gate and pipeline as `/appraise`, but stops after the grades embed — no sim, no builds, no dropdown.
-
 ### Context menu ("Price Check Riven") flow
 
 Right-click image → OCR (same executor) → OCR readout embed (`_build_ocr_embed`).
@@ -253,7 +249,6 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | Command | Type | Description |
 |---|---|---|
 | `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
-| `/gradeimage <image\|url> [invisible]` | Slash | OCR → grades only (no sim) |
 | `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes with the weapons that have a filled entry); temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is filled |
 | `/devbis <create\|update> <weapon> <first> <negative> <replacement> [note] [second]` | Slash | Builder-only (`BUILDERUID`) — writes `data/bis.json` entries directly (weapon autocomplete depends on the action: create = no entry yet, update = already filled); guild-scoped to `BIS_GUILD_ID`, admin-only there |
 | `/stats [invisible]` | Slash | Owner-only usage stats — unique users + rivens appraised; persisted in `data/stats.json` (user IDs as salted HMACs only) |
