@@ -979,7 +979,6 @@ def main():
         return
 
     intents = discord.Intents.default()
-    intents.message_content = True  # Needed to read message attachments
     bot = discord.Client(intents=intents)
     tree = app_commands.CommandTree(bot)
 

@@ -250,7 +250,7 @@ python bot.py
 3. Slash commands + context menu synced to Discord
 4. Prints "Logged in as {bot.user}"
 
-**Bot needs these intents**: message_content (reads message attachments), guild_messages.
+**Bot needs no privileged intents**: slash commands and the message context menu deliver their data through interaction payloads, so the default (non-privileged) intents are enough.
 
 **The bot will crash if**: DISCORD_TOKEN is missing. Everything else degrades with warnings.
 
