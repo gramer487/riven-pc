@@ -60,7 +60,7 @@ riven pc/
     ├── stat_aliases.json         # Stat abbreviation → API name
     ├── stat_weights.json         # Stat weights (positive_weight, negative_weight, harmless) — grading + trash gate
     ├── trash_exceptions.json     # Trash-gate exemptions per weapon: {"Weapon": {"negatives": [...], "positives": [...]}}
-    └── Rolls & Resources - Rolls(1).csv  # Community guide: per-weapon best stats, tiers
+    └── Rolls & Resources - Rolls(1).csv  # Community guide fallback (live Google Sheet CSV is fetched every 5 min)
 ```
 
 ---
@@ -287,7 +287,7 @@ python bot.py
 → Add a variant to the alias tables in ocr.py, or a post-processing rule. Check which engine (PaddleOCR/RapidOCR/EasyOCR) produced the misread.
 
 **"A 2p1n riven is flagged trash but the guide allows it"**
-→ The CSV (`data/Rolls & Resources - Rolls(1).csv`) is read at runtime: put `NONE` in one of the weapon's three positive columns of a roll row (e.g. `CC | CD | NONE`) — the bot then blesses 2p1n rivens with the row's other two stats, matched by weapon family. Restart the bot after editing.
+→ The bot fetches the community Google Sheet's CSV export every 5 minutes (`ROLL_GUIDE_URL` / `ROLL_GUIDE_TTL` in `trash_detector.py`), falling back to `data/Rolls & Resources - Rolls(1).csv` if the fetch fails: put `NONE` in one of the weapon's three positive columns of a roll row in the sheet (e.g. `CC | CD | NONE`) — the bot then blesses 2p1n rivens with the row's other two stats, matched by weapon family. No restart needed — it picks up edits within 5 minutes.
 
 **"A command isn't showing up"**
 → Commands sync on `on_ready` — after a restart they can take a few seconds to appear. All commands are open to everyone.

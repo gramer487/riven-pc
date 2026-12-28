@@ -735,7 +735,10 @@ class BuildSelectView(discord.ui.View):
         await interaction.edit_original_response(embed=embed, view=self)
 
     async def on_timeout(self):
-        self.select.disabled = True
+        # self.select only exists when there are ≥2 builds — a single-build
+        # weapon or an imported build has no dropdown.
+        if getattr(self, "select", None) is not None:
+            self.select.disabled = True
         if getattr(self, "message", None) is not None:
             await self.message.edit(view=self)
 

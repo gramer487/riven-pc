@@ -233,7 +233,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 | `data/weapons.json` | Weapon catalogue (types, incarnon flags) | Manual update |
 | `data/stat_aliases.json` | Stat abbreviation → API name | Static |
 | `data/stat_weights.json` | Per-stat weights — grading + trash gate (bonus ≤2 / curse ≥9 → trash) | Static |
-| `data/Rolls & Resources - Rolls(1).csv` | Community best-stat guide per weapon | Manual update |
+| `data/Rolls & Resources - Rolls(1).csv` | Community best-stat guide per weapon (Google Sheet CSV export fetched every 5 min; this file is the offline fallback) | Live (5 min TTL) |
 | `.env` | `DISCORD_TOKEN`, `OWNERUID`, `DEVPASS` (dev-mode password), `BUILDERUID` (/devbis) | Manual (gitignored, never commit) |
 
 ## External Dependencies

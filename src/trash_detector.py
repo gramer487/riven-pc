@@ -9,7 +9,9 @@ listing for that weapon's riven.
 """
 
 import csv
+import io
 import json
+import time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -20,6 +22,14 @@ WEIGHTS_PATH = DATA_DIR / "stat_weights.json"
 WEAPONS_PATH = DATA_DIR / "weapons.json"
 EXCEPTIONS_PATH = DATA_DIR / "trash_exceptions.json"
 ROLLS_CSV_PATH = DATA_DIR / "Rolls & Resources - Rolls(1).csv"
+# The community roll guide lives in a Google Sheet that is updated often —
+# fetch its CSV export directly, falling back to the bundled copy offline.
+ROLL_GUIDE_URL = (
+    "https://docs.google.com/spreadsheets/d/"
+    "1OQGKpWXeoPaN0Cy7mTvVZMRcwvZXgIC3EO1AIRAkwDg/export?format=csv&gid=0"
+)
+ROLL_GUIDE_TTL = 300  # re-fetch the live sheet every 5 minutes
+ROLL_GUIDE_TIMEOUT = 10
 WFM_AUCTIONS_URL = "https://api.warframe.market/v1/auctions/search"
 WFM_TIMEOUT = 8
 
@@ -38,6 +48,7 @@ _weights_cache: dict | None = None
 _url_names_cache: dict | None = None
 _exceptions_cache: dict | None = None
 _roll_guide_cache: dict | None = None
+_roll_guide_checked_at: float = 0.0
 
 # Community roll-guide abbreviations → OCR api_names. "any" is the guide's
 # wildcard. "DMG" covers both gun and melee damage (OCR disambiguates).
@@ -210,8 +221,8 @@ def _csv_neg_first(row: list[str]) -> list[str]:
     return stats
 
 
-def _load_roll_guide() -> dict:
-    """{weapon family: roll-guide data}, cached.
+def _parse_roll_guide(rows) -> dict:
+    """{weapon family: roll-guide data} from parsed CSV rows.
 
     Per family: "positives" — every positive-tier stat across the guide's
     rows for the weapon, in row/tier order (NONE and 'any' dropped);
@@ -220,38 +231,63 @@ def _load_roll_guide() -> dict:
     _csv_2p_combos). Weapons match by family (a "Sobek" row covers
     "Kuva Sobek"), same as trash_exceptions.json.
     """
-    global _roll_guide_cache
+    guide: dict = {}
+    weapon = None
+    for row in rows:
+        if not row or all(not c.strip() for c in row):
+            continue
+        first = row[0].strip()
+        if first.startswith("["):
+            weapon = _family_name(first.strip("[]"))
+            continue
+        if not weapon:
+            continue
+        entry = guide.setdefault(
+            weapon, {"positives": [], "negative": [], "combos": []}
+        )
+        tiers = _csv_pos_tiers(row)
+        for stat in (s for t in tiers for s in t):
+            if stat not in ("none", "any") and stat not in entry["positives"]:
+                entry["positives"].append(stat)
+        for stat in _csv_neg_first(row):
+            if stat not in entry["negative"]:
+                entry["negative"].append(stat)
+        if any("none" in t for t in tiers):
+            for combo in _csv_2p_combos(tiers):
+                if combo not in entry["combos"]:
+                    entry["combos"].append(combo)
+    return guide
+
+
+def _load_roll_guide() -> dict:
+    """{weapon family: roll-guide data}, cached.
+
+    Fetches the live Google Sheet CSV every ROLL_GUIDE_TTL seconds. On
+    fetch failure the last good parse is kept (retried after the TTL); on
+    a cold start with no network, the bundled CSV file is parsed instead.
+    """
+    global _roll_guide_cache, _roll_guide_checked_at
+    now = time.time()
+    if _roll_guide_cache is not None and now - _roll_guide_checked_at < ROLL_GUIDE_TTL:
+        return _roll_guide_cache
+    _roll_guide_checked_at = now
+
+    try:
+        resp = requests.get(ROLL_GUIDE_URL, timeout=ROLL_GUIDE_TIMEOUT)
+        resp.raise_for_status()
+        guide = _parse_roll_guide(csv.reader(io.StringIO(resp.text)))
+        if guide:  # never replace a good cache with an empty/garbage export
+            _roll_guide_cache = guide
+            return _roll_guide_cache
+    except (requests.RequestException, ValueError):
+        pass
+
     if _roll_guide_cache is None:
-        _roll_guide_cache = {}
         try:
             with open(ROLLS_CSV_PATH, "r", encoding="utf-8") as f:
-                rows = list(csv.reader(f))
+                _roll_guide_cache = _parse_roll_guide(csv.reader(f))
         except (OSError, ValueError):
-            return _roll_guide_cache
-        weapon = None
-        for row in rows:
-            if not row or all(not c.strip() for c in row):
-                continue
-            first = row[0].strip()
-            if first.startswith("["):
-                weapon = _family_name(first.strip("[]"))
-                continue
-            if not weapon:
-                continue
-            entry = _roll_guide_cache.setdefault(
-                weapon, {"positives": [], "negative": [], "combos": []}
-            )
-            tiers = _csv_pos_tiers(row)
-            for stat in (s for t in tiers for s in t):
-                if stat not in ("none", "any") and stat not in entry["positives"]:
-                    entry["positives"].append(stat)
-            for stat in _csv_neg_first(row):
-                if stat not in entry["negative"]:
-                    entry["negative"].append(stat)
-            if any("none" in t for t in tiers):
-                for combo in _csv_2p_combos(tiers):
-                    if combo not in entry["combos"]:
-                        entry["combos"].append(combo)
+            _roll_guide_cache = {}
     return _roll_guide_cache
 
 
@@ -271,17 +307,19 @@ def _allows_2p1n(weapon, positives: list[dict]) -> bool:
     return False
 
 
-def _suggest_positive(weapon, riven_names: set) -> str | None:
-    """The guide's first best stat (CSV order) the riven lacks, as the
-    guide's own abbreviation ("TOX"). None when nothing to suggest."""
+def _suggest_positives(weapon, riven_names: set) -> list[str]:
+    """The guide's best stats (CSV order) the riven lacks, as the guide's
+    own abbreviations ("TOX"). One per bad bonus is handed out in
+    detect_trash so two junk stats don't get the same suggestion."""
     guide = _load_roll_guide().get(_family_name(weapon), {})
+    suggestions = []
     for abbrev in guide.get("positives", []):
         apis = _CSV_ABBREV.get(abbrev)
         if not apis:
             continue  # unmappable abbrev — can't compare, don't suggest
         if not (set(apis) & riven_names):
-            return abbrev.upper()
-    return None
+            suggestions.append(abbrev.upper())
+    return suggestions
 
 
 def _suggest_negative(weapon) -> str | None:
@@ -345,6 +383,9 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
         reasons.append("2 positives only (2p1n) <- could be 3p1n")
 
     riven_names = {e.get("api_name") for e in positives}
+    # Each bad bonus takes the next best stat the riven lacks, so two bad
+    # stats get two different suggestions (none left -> no suggestion).
+    suggestions = _suggest_positives(weapon, riven_names)
 
     for entry in positives:
         api_name = entry.get("api_name")
@@ -356,9 +397,8 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
             reason = f"+{_label(api_name)}"
             if show_weights:
                 reason += f" (weight {pw})"
-            sugg = _suggest_positive(weapon, riven_names)
-            if sugg:
-                reason += f" <- suggested stat: {sugg}"
+            if suggestions:
+                reason += f" <- suggested stat: {suggestions.pop(0)}"
             reasons.append(reason)
 
     if negative:
