@@ -31,7 +31,15 @@ ROLL_GUIDE_URL = (
 ROLL_GUIDE_TTL = 300  # re-fetch the live sheet every 5 minutes
 ROLL_GUIDE_TIMEOUT = 10
 WFM_AUCTIONS_URL = "https://api.warframe.market/v1/auctions/search"
+WFM_RIVEN_WEAPONS_URL = "https://api.warframe.market/v2/riven/weapons"
 WFM_TIMEOUT = 8
+# warframe.market rules require a descriptive, identifiable User-Agent:
+# the python-requests default gets a Cloudflare 403 and browser impersonation
+# gets empty results.
+WFM_HEADERS = {
+    "User-Agent": "Heart/1.0 (+https://github.com/gramer487/riven-pc)",
+    "Accept": "application/json",
+}
 
 POS_THRESHOLD = 2  # any bonus with positive_weight <= this is worthless
 NEG_THRESHOLD = 9  # a curse with negative_weight >= this kills the riven
@@ -47,6 +55,7 @@ _WEIGHT_KEY_ALIASES = {
 _weights_cache: dict | None = None
 _url_names_cache: dict | None = None
 _exceptions_cache: dict | None = None
+_riven_slugs_cache: set | None = None
 _roll_guide_cache: dict | None = None
 _roll_guide_checked_at: float = 0.0
 
@@ -419,28 +428,65 @@ def detect_trash(ocr_result: dict, weapon: str | None = None,
 
 
 def _load_url_names() -> dict:
-    """weapons.json display name -> warframe.market url name, cached."""
+    """weapons.json display name -> warframe.market url name, cached.
+
+    Nested variants ("Pangolin Prime", "Carmine Penta") map to their parent
+    weapon's key — WFM keys rivens by family.
+    """
     global _url_names_cache
     if _url_names_cache is None:
         try:
             with open(WEAPONS_PATH, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            _url_names_cache = {
+            names = {
                 str(info["display"]).lower(): key
                 for key, info in data.items()
                 if isinstance(info, dict) and info.get("display")
             }
+            for key, info in data.items():
+                if isinstance(info, dict):
+                    for var in info.get("variants") or []:
+                        names.setdefault(str(var).replace("_", " ").lower(), key)
+            _url_names_cache = names
         except (OSError, ValueError, AttributeError):
             _url_names_cache = {}
     return _url_names_cache
 
 
+def _riven_slugs() -> set[str]:
+    """warframe.market riven weapon slugs, cached; empty set on failure."""
+    global _riven_slugs_cache
+    if _riven_slugs_cache is None:
+        try:
+            resp = requests.get(WFM_RIVEN_WEAPONS_URL, headers=WFM_HEADERS,
+                                timeout=WFM_TIMEOUT)
+            resp.raise_for_status()
+            _riven_slugs_cache = {w["slug"] for w in resp.json()["data"]}
+        except (requests.RequestException, ValueError, KeyError, TypeError):
+            return set()
+    return _riven_slugs_cache
+
+
 def _wfm_url_name(weapon_display: str) -> str:
-    """OCR display name -> warframe.market url name ("Ax-52" -> "ax_52")."""
+    """OCR display name -> warframe.market riven weapon slug.
+
+    weapons.json keys are exact for base weapons ("Ax-52" -> "ax_52"), but
+    variant keys ("kuva_sobek", "braton_prime") aren't valid riven slugs —
+    WFM keys rivens by base family ("sobek", "braton").
+    """
     mapped = _load_url_names().get(str(weapon_display).lower())
-    if mapped:
+    if not mapped:
+        mapped = str(weapon_display).replace(" ", "_").lower()
+    slugs = _riven_slugs()
+    if not slugs or mapped in slugs:
         return mapped
-    return str(weapon_display).replace(" ", "_").lower()
+    family = _family_name(weapon_display).replace(" ", "_")
+    if family in slugs:
+        return family
+    for slug in slugs:
+        if slug.startswith(mapped + "_("):  # dark_split_sword_(dual_swords)
+            return slug
+    return mapped
 
 
 def fetch_cheapest_online(weapon_display: str) -> int | None:
@@ -459,6 +505,7 @@ def fetch_cheapest_online(weapon_display: str) -> int | None:
                 "weapon_url_name": _wfm_url_name(weapon_display),
                 "sort_by": "price_asc",
             },
+            headers=WFM_HEADERS,
             timeout=WFM_TIMEOUT,
         )
         if resp.status_code != 200:

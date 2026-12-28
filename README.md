@@ -31,7 +31,7 @@ All commands are open to everyone. `/stats` is owner-only (`OWNERUID` from `.env
 
 ### `/appraise <image|url> [invisible]`
 
-The main command. Paste a riven screenshot (or an image URL):
+The main command. Paste a riven screenshot, an image URL, or a warframe.market auction link (`https://warframe.market/auction/<id>` — read from the auction API instead of OCR):
 
 1. OCR extracts weapon, stats, rolls, and MR (1-4s)
 2. A **grades embed** goes out immediately (per-stat grade letters, dispo-aware)

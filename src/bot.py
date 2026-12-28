@@ -31,6 +31,7 @@ import underframe_sim
 import buildocr
 import build_import
 from trash_detector import detect_trash, fetch_cheapest_online, _family_name
+from wfm_auction import auction_id_from_link, fetch_auction_riven
 
 _grader = GradeCalculator()
 
@@ -327,6 +328,12 @@ def _build_ocr_embed(ocr_result: dict) -> discord.Embed:
     return embed
 
 
+def _ocr_mod_rank(ocr_result: dict) -> int:
+    """Mod rank 0-8; 8 when unknown (rank 0 is a valid unranked riven)."""
+    rank = ocr_result.get("mod_rank")
+    return 8 if rank is None else min(int(rank), 8)
+
+
 def _compute_grade_letters(weapon: str, pos_entries: list, neg_entry: dict | None,
                            rank: int) -> dict:
     """Get grade letter for each stat using multi-variant grading.
@@ -454,8 +461,10 @@ def _build_grade_embed(ocr_result: dict, image_url: str = None):
     if neg and neg.get("api_name") and neg.get("value") is not None:
         neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
 
-    rank = min(int(ocr_result.get("mod_rank") or ocr_result.get("mr")
-                   or ocr_result.get("rank_from_dots") or 8), 8)
+    rank = ocr_result.get("mod_rank")
+    if rank is None:
+        rank = ocr_result.get("mr") or ocr_result.get("rank_from_dots") or 8
+    rank = min(int(rank), 8)
 
     # Grade letters + best variant detection
     grade_info = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
@@ -794,7 +803,7 @@ def _build_appraise_embed(ocr_result: dict, sim: dict | None, image_url: str = N
     if neg and neg.get("api_name") and neg.get("value") is not None:
         neg_entry = {"api_name": neg["api_name"], "value": neg["value"]}
 
-    rank = min(int(ocr_result.get("mod_rank") or 8), 8)
+    rank = _ocr_mod_rank(ocr_result)
 
     grade_info = _compute_grade_letters(weapon, pos_entries, neg_entry, rank)
     grade_lookup = grade_info["grades"]
@@ -887,7 +896,7 @@ def _build_trash_embed(ocr_result: dict, weapon: str | None, reasons: list,
                        price: int | None, image_url: str = None) -> discord.Embed:
     """The trash note: riven is worth base value, no grades, no sim."""
     display = weapon.replace("_", " ").title() if weapon else "Riven"
-    rank = min(int(ocr_result.get("mod_rank") or 8), 8)
+    rank = _ocr_mod_rank(ocr_result)
     embed = discord.Embed(
         title=f"{display} — worth base value",
         description=(
@@ -1163,7 +1172,7 @@ def main():
     @tree.command(name="appraise", description="Grade a riven and find its best mod slot (DPS sim)")
     @app_commands.describe(
         image="Paste a riven screenshot",
-        url="Or provide an image URL instead of pasting",
+        url="Or an image URL / warframe.market auction link instead of pasting",
         custombuild="Build screenshot — sweep the riven into it instead of featured builds",
         invisible="Only you can see the result (default: Yes)",
         dev="Developer password (shows stat weights and sim warnings)",
@@ -1185,6 +1194,7 @@ def main():
 
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
+        ocr_result = None
         # Get image bytes from attachment or URL
         if image and image.content_type and image.content_type.startswith("image/"):
             try:
@@ -1194,32 +1204,47 @@ def main():
                 return
             image_url = image.url
         elif url:
-            try:
-                resp = requests.get(url, timeout=15)
-                if resp.status_code != 200:
-                    await interaction.followup.send(
-                        f"Failed to download image: HTTP {resp.status_code}", ephemeral=True,
+            auction_id = auction_id_from_link(url)
+            if auction_id:
+                # warframe.market auction link: the auction API carries the
+                # same data OCR reads off a screenshot — no image to OCR.
+                try:
+                    ocr_result = await asyncio.get_event_loop().run_in_executor(
+                        _executor, fetch_auction_riven, auction_id,
                     )
+                except ValueError as e:
+                    await interaction.followup.send(str(e), ephemeral=True)
                     return
-                image_bytes = resp.content
-            except Exception as e:
-                await interaction.followup.send(f"Failed to download image: {e}", ephemeral=True)
-                return
-            image_url = url
+                image_url = None
+            else:
+                try:
+                    resp = requests.get(url, timeout=15)
+                    if resp.status_code != 200:
+                        await interaction.followup.send(
+                            f"Failed to download image: HTTP {resp.status_code}", ephemeral=True,
+                        )
+                        return
+                    image_bytes = resp.content
+                except Exception as e:
+                    await interaction.followup.send(f"Failed to download image: {e}", ephemeral=True)
+                    return
+                image_url = url
         else:
             await interaction.followup.send(
-                "Please either paste an image or provide an image URL.", ephemeral=True,
+                "Please paste an image, an image URL, or a warframe.market auction link.",
+                ephemeral=True,
             )
             return
 
         # OCR first — grades go out immediately, the sim lands afterwards
-        try:
-            ocr_result = await asyncio.get_event_loop().run_in_executor(
-                _executor, process_riven_image, image_bytes,
-            )
-        except Exception as e:
-            await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
-            return
+        if ocr_result is None:
+            try:
+                ocr_result = await asyncio.get_event_loop().run_in_executor(
+                    _executor, process_riven_image, image_bytes,
+                )
+            except Exception as e:
+                await interaction.followup.send(f"Processing failed: {e}", ephemeral=True)
+                return
 
         # Every OCR'd riven counts as appraised (user ID kept only as an HMAC)
         stats_users.add(

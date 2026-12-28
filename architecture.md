@@ -60,6 +60,7 @@ System design and data flow for the Riven Appraisal Bot.
 | `ocr.py` | Screenshot OCR parsing: preprocess → engine → stats/rolls/MR extraction | PIL, cv2, numpy, ocr_engine |
 | `ocr_engine.py` | Unified OCR engine init — PaddleOCR v5 → RapidOCR → EasyOCR fallback, normalized output | PIL, rapidocr/easyocr |
 | `grading.py` | Stat value → grade letter (dispo-aware, rank-normalized) | stdlib + data files |
+| `wfm_auction.py` | warframe.market auction link → OCR-shaped riven result (entry API, WFM→canonical stat slug aliases) | `requests`, `trash_detector` |
 | `underframe.py` | underframe.site `/api/data` bundle cache; community build lookup (trusted + riven-family, `data/builds.db` Ninjase fallback) | `requests` |
 | `underframe_sim.py` | DPS sim driver: asset cache (script.js/wasm), riven → site-fraction conversion, Node subprocess, single `appraise()` entry point | `requests`, Node (subprocess) |
 | `sim_runner.js` | Node runner — executes the site's own stat pipeline + wasm combat sim headlessly | Node ≥ 18 |
@@ -82,6 +83,8 @@ User: /appraise <attachment> [url]
     │  _executor (max_workers=2)          │
     │  → {weapon, positives[], negative,  │
     │     rolls, mr, mod_rank, review…}   │
+    │  WFM auction link → fetch_auction_  │
+    │  riven() instead — same dict shape  │
     └───────────────┬─────────────────────┘
                     │
     ┌───────────────▼─────────────────────┐
@@ -248,7 +251,7 @@ Worthless rolls never reach the grades/sim path. Any bonus with `positive_weight
 
 | Command | Type | Description |
 |---|---|---|
-| `/appraise <image\|url> [invisible] [dev]` | Slash | OCR → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
+| `/appraise <image\|url> [invisible] [dev]` | Slash | OCR (or warframe.market auction link via the entry API) → trash gate → grades → DPS slot sweep vs underframe.site community builds; `dev` = password vs `.env` `DEVPASS` — wrong password → "Permission denied.", non-dev hides stat weights + sim warnings |
 | `/bis <weapon> [invisible]` | Slash | Best-in-slot roll from `data/bis.json`, matched by weapon family (weapon autocompletes with the weapons that have a filled entry); temporarily guild-scoped to `BIS_GUILD_ID` until bis.json is filled |
 | `/devbis <create\|update> <weapon> <first> <negative> <replacement> [note] [second]` | Slash | Builder-only (`BUILDERUID`) — writes `data/bis.json` entries directly (weapon autocomplete depends on the action: create = no entry yet, update = already filled); guild-scoped to `BIS_GUILD_ID`, admin-only there |
 | `/stats [invisible]` | Slash | Owner-only usage stats — unique users + rivens appraised; persisted in `data/stats.json` (user IDs as salted HMACs only) |

@@ -203,7 +203,8 @@ def build_riven_mod(weapon: str, ocr_result: dict) -> tuple[dict | None, list[st
     dispo = 1.2
     warnings: list[str] = []
     try:
-        rank = int(ocr_result.get("mod_rank") or 8)
+        rank = ocr_result.get("mod_rank")
+        rank = 8 if rank is None else int(rank)
     except (TypeError, ValueError):
         rank = 8
     rank = max(0, min(8, rank))
