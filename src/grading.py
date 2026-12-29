@@ -234,9 +234,10 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 119.7,
         "melee": 90.0,
     },
+    # Update 45 "Tau" (2026-12-09): riven IPS bonuses x1.5 (archgun x2) -> 180%
     "Impact Damage": {
-        "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
-        "melee": 119.7,
+        "rifle": 180.0, "shotgun": 180.0, "pistol": 180.0, "archgun": 180.0,
+        "melee": 180.0,
     },
     "Initial Combo": {"melee": 24.5},
     "Magazine Capacity": {
@@ -258,8 +259,8 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
         "rifle": 2.7, "shotgun": 2.7, "pistol": 2.7, "archgun": 2.7,
     },
     "Puncture Damage": {
-        "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
-        "melee": 119.7,
+        "rifle": 180.0, "shotgun": 180.0, "pistol": 180.0, "archgun": 180.0,
+        "melee": 180.0,
     },
     "Radiation Damage": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 90.0,
@@ -271,8 +272,8 @@ BASE_VALUES: Dict[str, Dict[str, float]] = {
     },
     "Slam Damage": {"melee": 119.7},
     "Slash Damage": {
-        "rifle": 119.97, "shotgun": 119.97, "pistol": 119.97, "archgun": 90.0,
-        "melee": 119.7,
+        "rifle": 180.0, "shotgun": 180.0, "pistol": 180.0, "archgun": 180.0,
+        "melee": 180.0,
     },
     "Status Chance": {
         "rifle": 90.0, "shotgun": 90.0, "pistol": 90.0, "archgun": 60.3,

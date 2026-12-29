@@ -11,6 +11,7 @@ import logging
 import math
 import re
 import io
+import unicodedata
 from difflib import get_close_matches, SequenceMatcher
 from pathlib import Path
 from typing import Optional
@@ -282,6 +283,11 @@ def _normalize_ocr_confusables(text: str) -> str:
 
 def normalize_stat_text(text: str) -> str:
     """Normalize dashes, parentheses, and decimal commas in OCR text."""
+    # Strip diacritics: OCR sometimes reads "Électricity"
+    text = "".join(
+        c for c in unicodedata.normalize("NFKD", text)
+        if not unicodedata.combining(c)
+    )
     normalized = (
         text.replace("~", "-")
         .replace("–", "-")
@@ -376,15 +382,22 @@ def prefer_last_leading_stat_value(text: str) -> str:
 LOCK_ICON_PREFIX_RE = re.compile(r"^.{0,3}?(?=[+-]\s*\d)")
 
 
-def merge_wrapped_stat_lines(texts: list) -> list:
-    """Merge OCR text lines where a stat name was split across multiple boxes."""
+def merge_wrapped_stat_lines(texts: list) -> tuple:
+    """Merge OCR text lines where a stat name was split across multiple boxes.
+
+    Returns (merged_lines, locked_flags): a non-empty padlock prefix before
+    the sign marks the stat as locked in-game.
+    """
     merged = []
+    locked_flags = []
     i = 0
     while i < len(texts):
         line = normalize_stat_text(texts[i])
         if not line:
             i += 1
             continue
+        lock_match = LOCK_ICON_PREFIX_RE.match(line)
+        locked = bool(lock_match and lock_match.end() > 0)
         line = LOCK_ICON_PREFIX_RE.sub("", line)
 
         stat_match = STAT_LINE_RE.match(line)
@@ -410,6 +423,7 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                 and _resolve_stat_name(prev) is not None
             ):
                 merged[-1] = f"{line} {prev}"
+                locked_flags[-1] = locked_flags[-1] or locked
                 i += 1
                 continue
 
@@ -426,7 +440,7 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                     continue
                 if MR_RE.search(next_line) or "REMAINING" in next_line.upper():
                     break
-                if _starts_with_stat_value(next_line):
+                if _starts_with_stat_value(LOCK_ICON_PREFIX_RE.sub("", next_line)):
                     break
                 # Only merge if the continuation line looks like a real
                 # stat-name fragment: ≥ 2 alphabetical characters.
@@ -468,13 +482,15 @@ def merge_wrapped_stat_lines(texts: list) -> list:
                 merged_count += 1
                 j += 1
             merged.append(line)
+            locked_flags.append(locked)
             i = j
             continue
 
         merged.append(line)
+        locked_flags.append(locked)
         i += 1
 
-    return merged
+    return merged, locked_flags
 
 
 MR_LINE_RE = re.compile(r"\bMR\s*\d+", re.IGNORECASE)
@@ -489,6 +505,7 @@ class RawStatLine:
     raw_name: str
     raw_text: str
     negative_slot: bool | None = None
+    locked: bool = False
 
 INVERTED_SIGN_STATS = {"Recoil"}
 
@@ -553,6 +570,7 @@ def generate_sign_scenarios(raw_stats):
             value=value, unit=stat.unit, raw_name=stat.raw_name,
             raw_text=stat.raw_text,
             negative_slot=negative_slot if negative_slot is not None else stat.negative_slot,
+            locked=stat.locked,
         )
 
     def preferred_value(stat, negative=False):
@@ -1416,7 +1434,7 @@ def _parse_ocr_text(ocr_results: list) -> dict:
 
     # Merge wrapped lines (OCR sometimes splits stat names across boxes)
     raw_texts = [b["text"] for b in text_blocks]
-    merged_texts = merge_wrapped_stat_lines(raw_texts)
+    merged_texts, merged_locked = merge_wrapped_stat_lines(raw_texts)
 
     # Apply text-level OCR heuristics
     cleaned_texts = []
@@ -1427,6 +1445,8 @@ def _parse_ocr_text(ocr_results: list) -> dict:
 
     # Extract raw stats (handles signs, x-prefix multipliers, units)
     raw_stats, stat_line_indices = extract_raw_stats(cleaned_texts)
+    for stat, idx in zip(raw_stats, stat_line_indices):
+        stat.locked = bool(merged_locked[idx]) if idx < len(merged_locked) else False
 
     # Apply value-level OCR heuristics
     for stat in raw_stats:
@@ -1536,6 +1556,7 @@ def _parse_ocr_text(ocr_results: list) -> dict:
             "ocr_name": stat.raw_name,
             "api_name": api_name,
             "confidence": block_conf,
+            "locked": stat.locked,
         }
         stat_entry["_y"] = block_y
         stat_entry["_explicit_sign"] = explicit_sign
@@ -2136,6 +2157,143 @@ def _compute_confidence(result: dict) -> float:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def _is_stat_like_text(text: str) -> bool:
+    """True when OCR text looks like a riven stat line (signed value + name)."""
+    line = LOCK_ICON_PREFIX_RE.sub("", normalize_stat_text(text or ""))
+    m = STAT_LINE_RE.match(line)
+    if not m or not (m.group("sign") or m.group("prefix") or m.group("unit")):
+        return False
+    return len(re.sub(r"[^A-Za-z]", "", m.group("name") or "")) >= 2
+
+
+def _mark_visual_locks(image_np: np.ndarray, ocr_results: list) -> list:
+    """Prepend a lock glyph to stat lines whose box starts with the padlock icon.
+
+    The recognizer often drops the padlock glyph entirely (no leading "0"), so
+    the text-prefix detection in merge_wrapped_stat_lines misses it. The icon
+    itself is a dense solid blob at the left edge of the text box, unlike the
+    thin strokes of a sign or digit, so detect it from pixels and add the
+    prefix the text path already understands.
+    """
+    import cv2
+
+    gray = image_np.mean(axis=2) if image_np.ndim == 3 else image_np
+    out = []
+    for item in ocr_results:
+        bbox, text, conf = item[0], item[1], item[2]
+        prefix = LOCK_ICON_PREFIX_RE.match(normalize_stat_text(text or ""))
+        already_locked = bool(prefix and prefix.end() > 0)
+        if not already_locked and _is_stat_like_text(text):
+            xs = [p[0] for p in bbox]
+            ys = [p[1] for p in bbox]
+            x0, x1, y0, y1 = int(min(xs)), int(max(xs)), int(min(ys)), int(max(ys))
+            h = y1 - y0
+            if h > 0:
+                reg = gray[y0:y1, x0:min(x1, x0 + int(0.85 * h))]
+                p50, p99 = np.percentile(reg, [50, 99])
+                if p99 - p50 > 10:
+                    mask = (reg > p50 + 0.5 * (p99 - p50)).astype(np.uint8)
+                    n, _, stats, _ = cv2.connectedComponentsWithStats(mask, 8)
+                    for i in range(1, n):
+                        cw, ch, area = stats[i][2], stats[i][3], stats[i][4]
+                        if (ch >= 0.5 * h and cw >= 0.3 * h
+                                and area >= 0.5 * cw * ch):
+                            text = "0 " + text
+                            break
+        out.append([bbox, text, conf])
+    return out
+
+
+def _cluster_ocr_boxes(ocr_results: list) -> list:
+    """Group OCR boxes into spatially connected clusters (single linkage).
+
+    Two boxes link when their gaps don't exceed a multiple of the smaller box
+    height, so thresholds adapt to screenshot resolution/scale.
+    """
+    boxes = []
+    for item in ocr_results:
+        bbox, text, conf = item[0], item[1], item[2]
+        xs = [p[0] for p in bbox]
+        ys = [p[1] for p in bbox]
+        boxes.append({
+            "x0": min(xs), "x1": max(xs), "y0": min(ys), "y1": max(ys),
+            "text": text, "conf": conf,
+        })
+    n = len(boxes)
+    parent = list(range(n))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(n):
+        a = boxes[i]
+        ha = a["y1"] - a["y0"]
+        for j in range(i + 1, n):
+            b = boxes[j]
+            hmin = min(ha, b["y1"] - b["y0"])
+            gx = max(0.0, max(a["x0"], b["x0"]) - min(a["x1"], b["x1"]))
+            gy = max(0.0, max(a["y0"], b["y0"]) - min(a["y1"], b["y1"]))
+            if gx <= 1.8 * hmin and gy <= 1.2 * hmin:
+                ri, rj = find(i), find(j)
+                if ri != rj:
+                    parent[rj] = ri
+
+    clusters = {}
+    for i in range(n):
+        clusters.setdefault(find(i), []).append(boxes[i])
+    return list(clusters.values())
+
+
+def process_leftright_image(image_bytes: bytes) -> dict:
+    """OCR both riven cards of a Kuva reroll comparison screenshot.
+
+    The left card is the old roll and the right card the new roll. Overlay
+    panels (e.g. warframe.market listings) can contain duplicate stat text, so
+    the two card clusters are picked out by text size and cropped individually.
+
+    Returns {"left": ocr_result, "right": ocr_result} or {"error": ...}.
+    """
+    image = Image.open(io.BytesIO(image_bytes))
+    if image.mode not in ("RGB", "L"):
+        image = image.convert("RGB")
+
+    raw_np = _preprocess_raw(image)
+    results = _run_ocr(raw_np)
+    if not results:
+        return {"error": "no text detected"}
+    scale = raw_np.shape[1] / image.size[0]
+
+    cards = []
+    for cluster in _cluster_ocr_boxes(results):
+        stat_boxes = [b for b in cluster if _is_stat_like_text(b["text"])]
+        if len(stat_boxes) < 2:
+            continue
+        heights = sorted((b["y1"] - b["y0"]) / scale for b in stat_boxes)
+        cards.append((heights[len(heights) // 2], cluster))
+    if len(cards) < 2:
+        return {"error": "could not find two riven cards"}
+    cards.sort(key=lambda t: t[0], reverse=True)
+    chosen = sorted(cards[:2], key=lambda t: min(b["x0"] for b in t[1]))
+
+    out = {}
+    w, h_img = image.size
+    for side, (_, cluster) in zip(("left", "right"), chosen):
+        x0 = min(b["x0"] for b in cluster) / scale
+        x1 = max(b["x1"] for b in cluster) / scale
+        y0 = min(b["y0"] for b in cluster) / scale
+        y1 = max(b["y1"] for b in cluster) / scale
+        pad = max(6, int(0.04 * max(x1 - x0, y1 - y0)))
+        crop = image.crop((
+            max(0, int(x0) - pad), max(0, int(y0) - pad),
+            min(w, int(x1) + pad), min(h_img, int(y1) + pad),
+        ))
+        out[side] = _process_image(crop, detect_card=False)
+    return out
+
+
 def process_riven_image(image_bytes: bytes) -> dict:
     """Process a riven screenshot and return structured data.
 
@@ -2153,8 +2311,6 @@ def process_riven_image(image_bytes: bytes) -> dict:
                         ocr_raw_lines, ocr_raw_stat_lines,
                         confidence_score, dual_pass_agreement
     """
-    import cv2
-
     # Open image with PIL
     image = Image.open(io.BytesIO(image_bytes))
 
@@ -2162,17 +2318,24 @@ def process_riven_image(image_bytes: bytes) -> dict:
     if image.mode not in ("RGB", "L"):
         image = image.convert("RGB")
 
+    return _process_image(image)
+
+
+def _process_image(image: Image.Image, detect_card: bool = True) -> dict:
+    """OCR one riven card image (PIL) into structured riven data."""
     # ── Card detection: crop to card bounds if possible ──
-    card_bounds = _detect_card_bounds(image)
-    if card_bounds is not None:
-        x, y, cw, ch = card_bounds
-        image = image.crop((x, y, x + cw, y + ch))
+    if detect_card:
+        card_bounds = _detect_card_bounds(image)
+        if card_bounds is not None:
+            x, y, cw, ch = card_bounds
+            image = image.crop((x, y, x + cw, y + ch))
 
     # ── Main pass: raw (grayscale + upscale, no filter/threshold) ──
     # Raw is primary because the current engine chain (PaddleOCR/RapidOCR/EasyOCR)
     # reads cleaner images more accurately than high-contrast binary output.
     raw_np = _preprocess_raw(image)
     ocr_results = _run_ocr(raw_np)
+    ocr_results = _mark_visual_locks(raw_np, ocr_results)
     result = _parse_ocr_text(ocr_results)
 
     # ── Cross-check pass: preprocessed (bilateral + adaptive threshold) ──
