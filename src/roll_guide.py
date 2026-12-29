@@ -261,7 +261,7 @@ def build_roll_guide(ocr_result: dict, wanted: dict) -> list[str]:
             or (has_cur_neg and is_neg_ok(cur_neg))
         )
         if neg_ok:
-            return [header, "", "Already done — this riven matches the wanted roll."]
+            return [header, "", "Already done - this riven matches the wanted roll."]
 
     # ── Steps helpers ──
     def lock_label(target: str) -> str:
@@ -548,7 +548,7 @@ def build_roll_guide(ocr_result: dict, wanted: dict) -> list[str]:
                         f"roll until {opts(want_acrs)}."
                     )
                     steps.append(
-                        f"Keep the neg locked and roll until {' + '.join(want_acrs)}; "
+                        f"Keep the neg locked and roll until {' + '.join(want_acrs)}, "
                         f"or lock the positive you hit and roll until "
                         f"{other_phrase(want_acrs)} + {harm}. Done."
                     )

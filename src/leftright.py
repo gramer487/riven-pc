@@ -575,6 +575,19 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
     best_score = max(scores["Left"][0], scores["Right"][0])
     both_bad = method == "weights" and verdict == "reroll" and best_score <= POS_THRESHOLD
 
+    missing_pos: list[str] = []
+    neg_options: list[str] = []
+    if both_bad:
+        # Only the locked stats survive a reroll; the unlocked positives and
+        # the curse have to land again.
+        missing_pos = [b for b in wanted["_pos_bases"] if b not in locked]
+        neg_is_free = wanted["pattern"] == "2p1n" and not splice_target
+        if not neg_locked and not neg_is_free:
+            for n in wanted["negatives"]:
+                base = _canon(n)
+                if base and base not in neg_options:
+                    neg_options.append(base)
+
     guide_lines: list[str] = []
     if method == "guide" and verdict == "reroll":
         guide_wanted = {
@@ -609,6 +622,8 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
         "sheet_match": sheet_match,
         "override": override,
         "both_bad": both_bad,
+        "missing_pos": missing_pos,
+        "neg_options": neg_options,
         "locked_pos": locked,
         "kuva_locked": kuva_locked,
         "splice_target": splice_target,
@@ -626,7 +641,7 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
 
 def _format(res: dict, show_weights: bool = False) -> str:
     is_melee = res["is_melee"]
-    lines = [f"**{res['weapon']}** — wanted: {res['wanted_text']}"]
+    lines = [f"**{res['weapon']}** - wanted: {res['wanted_text']}"]
 
     locks_disp = [_acr_for(b, is_melee) for b in res["locked_pos"]]
     if res["neg_locked_base"]:
@@ -637,7 +652,7 @@ def _format(res: dict, show_weights: bool = False) -> str:
         pass  # a matching card was picked outright — comparison would mislead
     elif res["method"] == "weights":
         body.append(
-            f"Locks OK: {', '.join(locks_disp)} — comparing unlocked stats"
+            f"Locks OK: {', '.join(locks_disp)} - comparing unlocked stats"
         )
         if show_weights:
             for side in ("Left", "Right"):
@@ -669,7 +684,7 @@ def _format(res: dict, show_weights: bool = False) -> str:
                 parts.append("no locks")
         if parts:
             parts[0] = parts[0][:1].upper() + parts[0][1:]
-            body.append("; ".join(parts) + " — roll-guide closeness")
+            body.append(", ".join(parts) + " - roll-guide closeness")
         else:
             body.append("Roll-guide closeness")
         for side in ("Left", "Right"):
@@ -693,7 +708,7 @@ def _format(res: dict, show_weights: bool = False) -> str:
         lines.append("")
         lines.extend(body)
 
-    verdict_line = f"**{res['pick']} — {res['verdict']}**"
+    verdict_line = f"**{res['pick']} - {res['verdict']}**"
     reasons = []
     if res["wanted_match"]:
         reasons.append("matches wanted roll")
@@ -703,8 +718,20 @@ def _format(res: dict, show_weights: bool = False) -> str:
         verdict_line += f" ({' + '.join(reasons)})"
     if res["both_bad"]:
         verdict_line += (
-            " — both rolls are bad; doesn't really matter, pick either and reroll"
+            " - both rolls are bad, doesn't really matter, pick either and reroll"
         )
+        target_bits = []
+        if res["missing_pos"]:
+            acrs = [_acr_for(b, is_melee) for b in res["missing_pos"]]
+            if len(acrs) == 1:
+                target_bits.append(f"your last positive is {acrs[0]}")
+            else:
+                target_bits.append(f"your last positives are {' + '.join(acrs)}")
+        if res["neg_options"]:
+            negs = [_acr_for(b, is_melee) for b in res["neg_options"]]
+            target_bits.append(f"your negative is {' or '.join(negs)}")
+        if target_bits:
+            verdict_line += " until " + " and ".join(target_bits)
     lines.append("")
     lines.append(verdict_line)
 
