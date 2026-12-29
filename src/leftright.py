@@ -14,7 +14,8 @@ of a Kuva reroll screenshot (left = old roll, right = new roll):
   build_roll_guide).
 - Any doubt on splice or lock -> the roll-guide closeness decides: wanted
   pattern first, then how many wanted positives the card has
-  (splice-aware), then whether its curse is accepted, then the weight sum.
+  (splice-aware, a held splice component counts before the curse), then
+  whether its curse is accepted, then the weight sum.
   The next build_roll_guide steps from the chosen card are included.
 - Verdict: "stop" when the chosen card matches the wanted roll itself or
   any combination in the community roll-guide sheet, else "reroll".
@@ -339,6 +340,26 @@ def _matched_wanted(card: dict, wanted: dict) -> list[str]:
     return matched
 
 
+def _partial_splice(card: dict, wanted: dict) -> list[tuple[str, str]]:
+    """(held component, wanted splice stat) for a wanted splice stat the
+    card holds one recipe component of but has not completed yet."""
+    target = _splice_target(wanted)
+    if not target:
+        return []
+    card_set = {b for b in _card_pos_bases(card) if b}
+    if target in card_set:
+        return []
+    recipes = _recipes_for(wanted["_is_melee"], target)
+    if any(a in card_set and b in card_set for a, b in recipes):
+        return []
+    held: list[str] = []
+    for a, b in recipes:
+        for comp in (a, b):
+            if comp in card_set and comp not in held:
+                held.append(comp)
+    return [(comp, target) for comp in held]
+
+
 # ── Stop criterion: wanted roll + roll-guide sheet ───────────────────────────
 
 def _neg_accepted(card: dict, accepted_neg_bases: set) -> bool:
@@ -544,6 +565,7 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
         for side, card in cards.items():
             pattern_ok = _card_pattern(card) == wanted["pattern"]
             matched = _matched_wanted(card, wanted)
+            partial = _partial_splice(card, wanted)
             if free_neg:
                 neg_ok = _card_has_neg(card)
             else:
@@ -552,8 +574,9 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
                 "pattern": _card_pattern(card),
                 "pattern_ok": pattern_ok,
                 "matched": matched,
+                "partial": partial,
                 "neg_ok": neg_ok,
-                "rank": (1 if pattern_ok else 0, len(matched),
+                "rank": (1 if pattern_ok else 0, len(matched), len(partial),
                          1 if neg_ok else 0, scores[side][0]),
             }
 
@@ -641,7 +664,11 @@ def decide_leftright(left_ocr: dict, right_ocr: dict, wanted_text: str,
 
 def _format(res: dict, show_weights: bool = False) -> str:
     is_melee = res["is_melee"]
-    lines = [f"**{res['weapon']}** - wanted: {res['wanted_text']}"]
+    lines = [
+        "**Feature still in early development, it can be wrong ask riven guides to be sure**",
+        "",
+        f"**{res['weapon']}** - wanted: {res['wanted_text']}",
+    ]
 
     locks_disp = [_acr_for(b, is_melee) for b in res["locked_pos"]]
     if res["neg_locked_base"]:
@@ -700,6 +727,11 @@ def _format(res: dict, show_weights: bool = False) -> str:
                 m_txt += " (" + ", ".join(
                     _acr_for(b, is_melee) for b in matched
                 ) + ")"
+            if info["partial"]:
+                m_txt += ", " + ", ".join(
+                    f"{_acr_for(c, is_melee)} toward {_acr_for(w, is_melee)}"
+                    for c, w in info["partial"]
+                )
             body.append(
                 f"{side}: {info['pattern']}, {m_txt}, "
                 f"{'neg ok' if info['neg_ok'] else 'neg not ok'}"
