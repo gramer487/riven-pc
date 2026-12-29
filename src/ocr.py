@@ -1432,9 +1432,19 @@ def _parse_ocr_text(ocr_results: list) -> dict:
     needs_review = False
     reasons = []
 
+    # Find the weapon first: the riven title line ("Ax-52 Sati-corimag")
+    # must not be parsed as a stat, and weapon names with digits would
+    # otherwise match the stat value regex.
+    weapon, match_quality = _find_weapon_name(text_blocks)
+    title_re = (
+        re.compile(rf"(?<!\w){re.escape(weapon)}(?!\w)", re.IGNORECASE)
+        if weapon else None
+    )
+
     # Merge wrapped lines (OCR sometimes splits stat names across boxes)
     raw_texts = [b["text"] for b in text_blocks]
-    merged_texts, merged_locked = merge_wrapped_stat_lines(raw_texts)
+    stat_texts = [t for t in raw_texts if not (title_re and title_re.search(t))]
+    merged_texts, merged_locked = merge_wrapped_stat_lines(stat_texts)
 
     # Apply text-level OCR heuristics
     cleaned_texts = []
@@ -1672,9 +1682,6 @@ def _parse_ocr_text(ocr_results: list) -> dict:
         reasons.append("only 1 positive + 1 negative detected — negative may be misread positive")
     if negative is not None and negative.get("api_name") is None and negative.get("ocr_name") is None:
         negative = None  # garbage negative entry, discard
-
-    # ── Find weapon name ──
-    weapon, match_quality = _find_weapon_name(text_blocks)
 
     # ── Weapon-type-aware stat disambiguation ──
     # After weapon is known, disambiguate generic stat names like "Damage"
