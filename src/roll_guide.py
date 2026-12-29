@@ -228,16 +228,18 @@ def build_roll_guide(ocr_result: dict, wanted: dict) -> list[str]:
     # not a kuva lock to swap around.
     spliced_locked = ""
     cur_lock = ""
+    locked_pos: list[str] = []
     for p in ocr_result.get("positives") or []:
         if p.get("locked"):
             stat = _canon(p.get("api_name"))
-            if not stat:
+            if not stat or stat in locked_pos:
                 continue
+            locked_pos.append(stat)
             if stat == splice_target:
                 spliced_locked = stat
                 continue
-            cur_lock = stat
-            break
+            if not cur_lock:
+                cur_lock = stat
     if not cur_lock and has_cur_neg and neg_obj.get("locked"):
         cur_lock = _NEG_LOCK
 
@@ -286,7 +288,9 @@ def build_roll_guide(ocr_result: dict, wanted: dict) -> list[str]:
 
     steps: list[str] = []
     if cur_pattern != pattern:
-        locked_now = [lock_label(s) for s in (spliced_locked, cur_lock) if s]
+        locked_now = [lock_label(s) for s in locked_pos]
+        if cur_lock == _NEG_LOCK:
+            locked_now.append(lock_label(cur_lock))
         if locked_now:
             # A lock (spliced or kuva) freezes the pattern, so it has to come
             # off before rerolling.

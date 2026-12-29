@@ -32,7 +32,7 @@ import buildocr
 import build_import
 from trash_detector import detect_trash, fetch_cheapest_online, _family_name
 from wfm_auction import auction_id_from_link, fetch_auction_riven
-from leftright import analyze_leftright_image
+from leftright import analyze_leftright_image, analyze_rollguide_image
 
 _grader = GradeCalculator()
 
@@ -1360,6 +1360,42 @@ def main():
             res = await asyncio.get_event_loop().run_in_executor(
                 _executor, analyze_leftright_image, image_bytes, wanted,
                 dev is not None,
+            )
+        except Exception as e:
+            await interaction.followup.send(f"Processing failed: {e}", ephemeral=invisible)
+            return
+        if "error" in res:
+            await interaction.edit_original_response(content=res["error"])
+            return
+        await interaction.edit_original_response(content=res["text"])
+
+    # ── Slash command: /rollguide ───────────────────────────────────────────
+
+    @tree.command(name="rollguide", description="Rolling steps from a single riven screenshot to a wanted roll")
+    @app_commands.describe(
+        image="Paste a single riven screenshot",
+        wanted="Wanted roll acronyms, e.g. `CC CD VIR -Z`, `MS VIR -h` (-h = harmless neg)",
+        invisible="Only you can see the result (default: Yes)",
+    )
+    async def rollguide_command(
+        interaction: discord.Interaction,
+        image: discord.Attachment,
+        wanted: str,
+        invisible: bool = True,
+    ):
+        await interaction.response.defer(ephemeral=invisible, thinking=True)
+
+        if not (image.content_type or "").startswith("image/"):
+            await interaction.followup.send("The attachment is not an image.", ephemeral=invisible)
+            return
+        try:
+            image_bytes = await image.read()
+        except Exception as e:
+            await interaction.followup.send(f"Failed to read attachment: {e}", ephemeral=invisible)
+            return
+        try:
+            res = await asyncio.get_event_loop().run_in_executor(
+                _executor, analyze_rollguide_image, image_bytes, wanted,
             )
         except Exception as e:
             await interaction.followup.send(f"Processing failed: {e}", ephemeral=invisible)

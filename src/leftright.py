@@ -27,7 +27,12 @@ import re
 
 from features import _WEAPON_NEG_EXCEPTIONS, _load_abbrev_map
 from grading import API_STAT_TO_BASE
-from ocr import GUN_ONLY_STATS, MELEE_ONLY_STATS, process_leftright_image
+from ocr import (
+    GUN_ONLY_STATS,
+    MELEE_ONLY_STATS,
+    process_leftright_image,
+    process_riven_image,
+)
 from roll_guide import (
     _ACRONYMS,
     _SPLICE_RESULTS,
@@ -785,3 +790,57 @@ def analyze_leftright_image(image_bytes: bytes, wanted_text: str,
         return {"error": ocr["error"]}
     return decide_leftright(ocr["left"], ocr["right"], wanted_text,
                             show_weights=show_weights)
+
+
+def analyze_rollguide_image(image_bytes: bytes, wanted_text: str) -> dict:
+    """OCR one riven screenshot and build the roll guide from it.
+    {"error": ...} or {"text": ...}."""
+    ocr = process_riven_image(image_bytes)
+    if ocr.get("error"):
+        err = "no text detected" if ocr["error"] == "no_text" else str(ocr["error"])
+        return {"error": err}
+    weapon = (ocr.get("weapon") or "").strip()
+    if not weapon:
+        return {"error": "couldn't read the weapon name from the screenshot"}
+    try:
+        wanted = parse_wanted(wanted_text, weapon)
+    except ValueError as e:
+        return {"error": str(e)}
+    is_melee = wanted["_is_melee"]
+
+    unresolved: list[str] = []
+
+    def stat_txt(p: dict, neg: bool = False) -> str:
+        base = _canon(p.get("api_name"))
+        if base:
+            acr = _acr_for(base, is_melee)
+        else:
+            acr = str(p.get("ocr_name") or p.get("api_name") or "?")
+            if acr not in unresolved:
+                unresolved.append(acr)
+        if neg:
+            acr = "−" + acr
+        return f"{acr} (locked)" if p.get("locked") else acr
+
+    card_parts = [stat_txt(p) for p in ocr.get("positives") or []]
+    if isinstance(ocr.get("negative"), dict):
+        card_parts.append(stat_txt(ocr["negative"], neg=True))
+
+    guide_lines = build_roll_guide(ocr, {
+        "pattern": wanted["pattern"],
+        "positives": wanted["positives"],
+        "negatives": wanted["negatives"],
+        "infl": wanted["infl"],
+    })
+    lines = [
+        "**Feature still in early development, it can be wrong ask riven guides to be sure**",
+        "",
+        f"**{weapon}** - wanted: {str(wanted_text or '').strip()}",
+        f"Card: {_card_pattern(ocr)}, {', '.join(card_parts)}",
+        "",
+        *guide_lines,
+    ]
+    if unresolved:
+        lines.append("")
+        lines.append("⚠ unrecognized OCR stat: " + ", ".join(unresolved))
+    return {"text": "\n".join(lines)}

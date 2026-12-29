@@ -1230,6 +1230,10 @@ STAT_NAME_ALIASES = {
     "damage to grineer": "damage_vs_grineer",
     "damage to corpus": "damage_vs_corpus",
     "damage to infested": "damage_vs_infested",
+    # Weak point stats (must appear before generic "damage" / "critical chance")
+    "weak point damage": "weak_point_damage",
+    "weak point critical chance": "weak_point_critical_chance",
+    "weak point crit chance": "weak_point_critical_chance",
     # OCR-fused variants (spaces dropped)
     "punchthrough": "punch_through",
     "damagetoinfested": "damage_vs_infested",
