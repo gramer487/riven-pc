@@ -72,22 +72,37 @@ def _stats_salt() -> bytes:
         return salt
 
 
-def _load_stats() -> tuple[set[str], int]:
-    """Persisted stats: (salted user hashes, rivens appraised)."""
+def _load_stats() -> tuple[set[str], int, int, int]:
+    """Persisted stats: (salted user hashes, rivens appraised, leftright,
+    rollguide)."""
     try:
         with open(STATS_FILE, encoding="utf-8") as f:
             data = json.load(f)
-        return set(data.get("user_hashes", [])), int(data.get("rivens_appraised", 0))
+        return (
+            set(data.get("user_hashes", [])),
+            int(data.get("rivens_appraised", 0)),
+            int(data.get("leftright", 0)),
+            int(data.get("rollguide", 0)),
+        )
     except (OSError, ValueError, TypeError):
-        return set(), 0
+        return set(), 0, 0, 0
 
 
-def _save_stats(users: set[str], appraised: int) -> None:
+def _save_stats(users: set[str], appraised: int, leftright: int,
+                rollguide: int) -> None:
     """Write stats atomically; a failed write must never break an appraisal."""
     tmp = STATS_FILE.with_name(STATS_FILE.name + ".tmp")
     try:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"rivens_appraised": appraised, "user_hashes": sorted(users)}, f)
+            json.dump(
+                {
+                    "rivens_appraised": appraised,
+                    "leftright": leftright,
+                    "rollguide": rollguide,
+                    "user_hashes": sorted(users),
+                },
+                f,
+            )
         os.replace(tmp, STATS_FILE)
     except OSError as e:
         print(f"  stats write warning: {e}")
@@ -997,7 +1012,7 @@ def main():
 
     # Usage stats — persisted in data/stats.json; user IDs only as salted
     # HMACs, so counts survive restarts without storing raw IDs.
-    stats_users, stats_appraised = _load_stats()
+    stats_users, stats_appraised, stats_leftright, stats_rollguide = _load_stats()
     stats_salt = _stats_salt()
 
     # Pre-download OCR model in background
@@ -1063,6 +1078,8 @@ def main():
 
         embed.add_field(name="Unique Users", value=str(len(stats_users)), inline=True)
         embed.add_field(name="Rivens Appraised", value=str(stats_appraised), inline=True)
+        embed.add_field(name="Rivens Left/Right", value=str(stats_leftright), inline=True)
+        embed.add_field(name="Rivens Roll Guide", value=str(stats_rollguide), inline=True)
 
         await interaction.followup.send(embed=embed, ephemeral=invisible)
 
@@ -1252,7 +1269,7 @@ def main():
             hmac.new(stats_salt, str(interaction.user.id).encode(), hashlib.sha256).hexdigest()
         )
         stats_appraised += 1
-        _save_stats(stats_users, stats_appraised)
+        _save_stats(stats_users, stats_appraised, stats_leftright, stats_rollguide)
 
         weapon = ocr_result.get("weapon") if "error" not in ocr_result else None
 
@@ -1343,6 +1360,7 @@ def main():
         invisible: bool = True,
         dev: str = None,
     ):
+        nonlocal stats_leftright
         if dev is not None and dev != os.getenv("DEVPASS"):
             await interaction.response.send_message("Permission denied.", ephemeral=True)
             return
@@ -1367,6 +1385,11 @@ def main():
         if "error" in res:
             await interaction.edit_original_response(content=res["error"])
             return
+        stats_users.add(
+            hmac.new(stats_salt, str(interaction.user.id).encode(), hashlib.sha256).hexdigest()
+        )
+        stats_leftright += 1
+        _save_stats(stats_users, stats_appraised, stats_leftright, stats_rollguide)
         await interaction.edit_original_response(content=res["text"])
 
     # ── Slash command: /rollguide ───────────────────────────────────────────
@@ -1383,6 +1406,7 @@ def main():
         wanted: str,
         invisible: bool = True,
     ):
+        nonlocal stats_rollguide
         await interaction.response.defer(ephemeral=invisible, thinking=True)
 
         if not (image.content_type or "").startswith("image/"):
@@ -1403,6 +1427,11 @@ def main():
         if "error" in res:
             await interaction.edit_original_response(content=res["error"])
             return
+        stats_users.add(
+            hmac.new(stats_salt, str(interaction.user.id).encode(), hashlib.sha256).hexdigest()
+        )
+        stats_rollguide += 1
+        _save_stats(stats_users, stats_appraised, stats_leftright, stats_rollguide)
         await interaction.edit_original_response(content=res["text"])
 
     # ── Context menu: Price Check Riven (right-click image) ─────────────────
